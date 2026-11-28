@@ -7,7 +7,7 @@
 - `shinki-latest` 保留原生修复与嵌入适配历史。适配 crate 使用 Rust 1.99、edition 2024；不修改上游 crate 的 edition。
 - 保留 NativeVulkan/NativeMetal、文字、FFmpeg 和许可证。所有平台沿用 vendored Luau 及 Artemis 旧 Lua API 兼容层，沿用产品锁定的 `mlua` 0.12.2、`mlua-sys` `ff96ed786295cae96f43ef1372bd22be0fbf7866` 与 Luau 744。
 
-macOS 保持 NativeMetal，Android 保持 NativeVulkanHardware。独立 CI 当前只接入 Windows x64；未新增 Linux、macOS、Android、iOS 或 OHOS 构建行。
+macOS 保持 NativeMetal，Windows、Linux 和 Android 保持 NativeVulkanHardware。独立 CI 覆盖这四个平台，不构建 iOS 或 OHOS。
 
 Android 动态核心通过 `CoreApi.extension("shinki.emu.android_context", 1)` 在会话启动前绑定当前库的 `ndk_context`，供 CPAL 使用。宿主传入进程生命周期内有效的 `JavaVM*` 与 Application JNI 全局引用，同组参数可重复调用。静态注册与上游独立宿主不变。
 
@@ -61,17 +61,27 @@ Manager 的 `HostPointer` 统一管理原生光标可见性，Slint 游戏区域
 
 ## 独立构建
 
-Windows x64 在 `windows-2025` runner 构建本仓库的 `shinki-emu-art3m1s-core`，输出 `shinki_emu_art3m1s_core.dll`，动态导出 `shinki_emu_query`。本地需要 Visual Studio x64 C++、LLVM/libclang、CMake、Ninja 和 Python 3.11+。Rust 工具链由 `rust-toolchain.toml` 固定。
+各行用本仓 `Cargo.lock` 构建 `shinki-emu-art3m1s-core` 的独立 ABI v3 动态库，导出 `shinki_emu_query`。不启用默认 features 或可选的 RFVP、KRKR、Siglus adapter；沿用官方原生路径的 Vulkan/Metal features 和本 fork 的 FFmpeg 解码。Rust 由 `rust-toolchain.toml` 固定为 1.99.1；本地需 Python 3.11+、rustup、Git、CMake 和 Ninja。
+
+| Rust 目标 | Runner | 原生构建输入 |
+| --- | --- | --- |
+| `x86_64-pc-windows-msvc` | `windows-2025` | VS x64 C++ 工具链和可再分发库、LLVM/libclang；CoreKit `x64-windows` |
+| `x86_64-unknown-linux-gnu` | `ubuntu-24.04` | C/C++、clang/libclang、pkg-config、ALSA 开发库及 patchelf；CoreKit `x64-linux-dynamic` |
+| `aarch64-apple-darwin` | `macos-15`（arm64） | 原生 Xcode SDK、libclang 和 pkg-config；CoreKit `arm64-osx`，最低 macOS 13 |
+| `x86_64-apple-darwin` | `macos-15-intel`（x64） | 同上，使用 Intel 原生 Xcode；CoreKit `x64-osx` |
+| `aarch64-linux-android`、`x86_64-linux-android` | `ubuntu-24.04`（x64） | NDK `30.0.16248370`、API 28；CoreKit `arm64-android-ffmpeg`、`x64-android-ffmpeg` |
 
 ```sh
 python .shinki/core-ci.py --target x86_64-pc-windows-msvc --mode standalone --out ../artemis-build-input
 ```
 
-`shinki-emu-abi`、`shinki-emu-sdk`、`shinki-emu-build` 及 FFmpeg 构建辅助固定 `Project-Shinkirou/ShinkiEMU-CoreKit@58d00070ebe02030de1cde9e3d91abd696201067`。当前产品使用的 FFmpeg 绑定 `4d990f745d3605142240cb897063af12e20f7c2d` 仍引用旧仓库，根 manifest 将其辅助 crate 重定向到同一 CoreKit revision；实际 native 库由 CoreKit 的固定 vcpkg manifest 安装 FFmpeg 7.1.2 `x64-windows`。Vulkan 与源码构建的 shaderc 保持不变。Kira 为 `0.12.5` 生命周期补丁（见上文）；可选旧版桥继续使用原 CPAL 补丁，适配层使用 Kira 的 CPAL 0.18.2。
+`shinki-emu-abi`、`shinki-emu-sdk`、`shinki-emu-build` 及 FFmpeg 构建辅助固定在 `Project-Shinkirou/ShinkiEMU-CoreKit@58d00070ebe02030de1cde9e3d91abd696201067`。FFmpeg 绑定 `4d990f745d3605142240cb897063af12e20f7c2d` 对旧仓库的引用由根 manifest 重定向到同一 CoreKit revision。固定 vcpkg manifest 在 Windows/Linux 提供动态 FFmpeg 7.1.2，在 macOS/Android 使用静态 FFmpeg 7.1.2。manifest 未启用独立的 FFmpeg `ass`/libass feature，本适配无需额外安装该库。源码构建的 shaderc、vendored Luau、Kira 0.12.5 生命周期补丁及适配层的 CPAL 0.18.2 均沿用原锁。
 
-脚本运行窗口上下文换代回归和无需 GPU、音频设备或游戏的 ABI 生命周期测试，将一次成功的 Release Cargo 构建输出写入 `cargo.jsonl`。CI 由同一 CoreKit revision 检查 DLL 架构、查询符号、运行库闭包和许可证，保留 `core-build.json` 声明的原有通知。Android 适配层继续在 open 前要求宿主激活，并采用 CoreKit 的 ABI v3 扩展表；Android 专用回归覆盖不支持的扩展版本、空指针和未激活 open 拒绝，需要在 Android 目标单独运行。
+Linux 通过 `$ORIGIN` 加载同目录 FFmpeg，并用 Cargo 原生报告定位测试时的库，不使用系统 FFmpeg 替代。Android 本地把 `ANDROID_NDK_HOME` 设到对应 NDK；CI 从 SDK 选取或安装该 revision。Rust 链接、C/C++、shaderc、FFmpeg/vcpkg 与 bindgen 都以该 NDK 的 API 28 为准；CoreKit 从同一 NDK 解析运行库和许可。无需 cargo-ndk、Vulkan SDK 或 Android Java/AAR 项目。
 
-当前 CI 不打包或上传，也不沿用历史发布序号。需要打包时，先审核该提交使用的新归属文件及已批准的发布序号，再按 [CoreKit 合约](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/blob/58d00070ebe02030de1cde9e3d91abd696201067/tools/core-ci/README.md) 调用该 revision 的 `.github/workflows/core-ci.yml`，指定 `producer: shinki-emu-art3m1s-core`、`plugin-id: art3m1s-core`、`mode: standalone` 和 `upload: false`。
+桌面行运行原窗口上下文换代回归和非忽略的 ABI 生命周期测试，不需要 GPU、音频设备或游戏。Android 两行链接目标专用的单元和生命周期测试，但不在 Linux runner 执行；激活扩展的运行回归仍需要 Android 设备。脚本只将一次成功的 Release Cargo 构建写入 `cargo.jsonl`。CoreKit 从该报告校验库架构并解析 native/许可闭包，保留原 `core-build.json` 声明的通知。
+
+普通 CI 到闭包为止。已审核的归属 JSON 随源提交入库后，可在其 `adapter_branch` 上手动填写 `attribution` 和 `stage-target`，为一个目标执行独立 staging。归属必须仍指向官方 `v0.4.0-fix.1`。固定的 [CoreKit 工作流](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/blob/58d00070ebe02030de1cde9e3d91abd696201067/.github/workflows/core-ci.yml) 验证暂存产物和摘要，`upload: false` 禁止上传到公共仓库。本仓工作流不分配或沿用序号、不创建 tag 或 release。
 
 ## 人工验收记录
 

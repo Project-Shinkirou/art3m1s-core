@@ -6,18 +6,59 @@ on:
   pull_request:
     branches: [shinki-android-isolation]
   workflow_dispatch:
+    inputs:
+      attribution:
+        description: Reviewed Git-tracked attribution JSON path; leave empty for build and closure only
+        type: string
+        default: ''
+      stage-target:
+        description: Target for the reviewed staging run
+        type: choice
+        default: x86_64-pc-windows-msvc
+        options:
+          - x86_64-pc-windows-msvc
+          - x86_64-unknown-linux-gnu
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+          - aarch64-linux-android
+          - x86_64-linux-android
 
 permissions:
   contents: read
 
 env:
   COREKIT_REV: 58d00070ebe02030de1cde9e3d91abd696201067
-  CORE_TARGET: x86_64-pc-windows-msvc
 
 jobs:
-  windows:
-    runs-on: windows-2025
-    timeout-minutes: 120
+  build:
+    if: github.event_name != 'workflow_dispatch' || inputs.attribution == ''
+    name: Build and close (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            runner: windows-2025
+            timeout: 120
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            timeout: 180
+          - target: aarch64-apple-darwin
+            runner: macos-15
+            timeout: 180
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+            timeout: 180
+          - target: aarch64-linux-android
+            runner: ubuntu-24.04
+            timeout: 180
+          - target: x86_64-linux-android
+            runner: ubuntu-24.04
+            timeout: 180
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    env:
+      CORE_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -49,3 +90,22 @@ jobs:
             --source . --corekit ../corekit --producer shinki-emu-art3m1s-core \
             --plugin-id art3m1s-core --target "$CORE_TARGET" --mode standalone \
             --cargo-messages ../core-build-input/cargo.jsonl --output ../core-build-input/closure.json
+
+  stage-reviewed:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.attribution != '' &&
+      github.repository == 'Project-Shinkirou/art3m1s-core'
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@58d00070ebe02030de1cde9e3d91abd696201067
+    with:
+      corekit-rev: 58d00070ebe02030de1cde9e3d91abd696201067
+      runner: >-
+        ${{ inputs.stage-target == 'x86_64-pc-windows-msvc' && 'windows-2025' ||
+            inputs.stage-target == 'aarch64-apple-darwin' && 'macos-15' ||
+            inputs.stage-target == 'x86_64-apple-darwin' && 'macos-15-intel' ||
+            'ubuntu-24.04' }}
+      target: ${{ inputs.stage-target }}
+      mode: standalone
+      producer: shinki-emu-art3m1s-core
+      plugin-id: art3m1s-core
+      attribution: ${{ inputs.attribution }}
+      upload: false
