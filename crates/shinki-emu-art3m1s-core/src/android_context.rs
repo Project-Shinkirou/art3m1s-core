@@ -1,19 +1,12 @@
 use crate::ffi::failure;
-use shinki_emu_abi::{Bytes, Error, Header, INVALID_ARGUMENT, INVALID_STATE, OK, PANICKED, Status};
+use shinki_emu_abi::{
+    ANDROID_CONTEXT_EXTENSION, ANDROID_CONTEXT_VERSION, AndroidContextV1, Bytes, Error, Header,
+    INVALID_ARGUMENT, INVALID_STATE, OK, PANICKED, Status,
+};
 use std::{ffi::c_void, sync::OnceLock};
 
-const ID: &[u8] = b"shinki.emu.android_context";
-const VERSION: u32 = 1;
 const ERROR_CODE: &str = "SHINKI_EMU_ARTEMIS_ANDROID_CONTEXT";
 static CONTEXT: OnceLock<(usize, usize)> = OnceLock::new();
-
-// Match shinki_emu_abi::AndroidContextV1. This standalone adapter's locked ABI
-// revision predates the additive table; its Header, Error and Status are ABI v3.
-#[repr(C)]
-struct AndroidContextV1 {
-    header: Header,
-    initialize: Option<unsafe extern "C" fn(*mut c_void, *mut c_void, *mut Error) -> Status>,
-}
 
 static TABLE: AndroidContextV1 = AndroidContextV1 {
     header: Header::of::<AndroidContextV1>(),
@@ -21,7 +14,8 @@ static TABLE: AndroidContextV1 = AndroidContextV1 {
 };
 
 pub(super) unsafe fn extension(id: Bytes, version: u32) -> Option<*const c_void> {
-    (version == VERSION && unsafe { id.as_slice(ID.len()) } == Ok(ID))
+    (version == ANDROID_CONTEXT_VERSION
+        && unsafe { id.as_slice(ANDROID_CONTEXT_EXTENSION.len()) } == Ok(ANDROID_CONTEXT_EXTENSION))
         .then(|| (&raw const TABLE).cast())
 }
 

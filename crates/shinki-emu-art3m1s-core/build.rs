@@ -13,8 +13,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "crates/shinki-emu-art3m1s-core/MODIFICATIONS.md",
         "crates/pf8/LICENSE",
     ] {
+        let source = root.join(path);
+        println!("cargo:rerun-if-changed={}", source.display());
         manifest.licenses.push(BuildAsset {
-            source: root.join(path),
+            source,
             dest: format!("licenses/art3m1s-core/{path}"),
         });
     }

@@ -93,6 +93,50 @@ fn open<'a>(
         Err(error)
     }
 }
+#[cfg(all(target_os = "android", not(feature = "static-core")))]
+#[test]
+fn android_open_requires_valid_activation() {
+    // Negotiate the real ABI table without starting a JVM or opening CPAL.
+    let mut raw = ptr::null();
+    assert_eq!(unsafe { artemis_query(ABI_VERSION, &mut raw) }, OK);
+    let api = unsafe { &*raw };
+    let negotiate = api.extension.unwrap();
+    let mut table = ptr::null();
+    let name = Bytes::new(ANDROID_CONTEXT_EXTENSION);
+    assert_eq!(
+        unsafe { negotiate(name, ANDROID_CONTEXT_VERSION + 1, &mut table) },
+        UNSUPPORTED
+    );
+    assert!(table.is_null());
+    assert_eq!(unsafe { negotiate(name, ANDROID_CONTEXT_VERSION, &mut table) }, OK);
+    let table = unsafe { &*table.cast::<AndroidContextV1>() };
+    assert!(table.header.accepts::<AndroidContextV1>());
+    let mut error = Error::default();
+    assert_eq!(
+        unsafe { table.initialize.unwrap()(ptr::null_mut(), ptr::null_mut(), &mut error) },
+        INVALID_ARGUMENT
+    );
+    let root = tempfile::tempdir().unwrap();
+    let failure = open(
+        api,
+        root.path(),
+        1,
+        &mut error,
+        WindowService {
+            context: ptr::null_mut(),
+            request: Some(unavailable),
+            invalidate: Some(invalidate),
+        },
+        Extent::default(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        &failure.code[..failure.code_len as usize],
+        b"SHINKI_EMU_ARTEMIS_ANDROID_CONTEXT"
+    );
+}
+
+#[cfg(any(not(target_os = "android"), feature = "static-core"))]
 #[test]
 fn malformed_archive_releases_native_session_lease() {
     let api = api();

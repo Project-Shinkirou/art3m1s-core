@@ -2,12 +2,12 @@
 
 ## 固定来源
 
-- 上游：[Alphaly2K/art3m1s-core](https://github.com/Alphaly2K/art3m1s-core)；fork：[Project-Shinkirou/art3m1s-core](https://github.com/Project-Shinkirou/art3m1s-core)。ShinkiEMU 通过 `build/cores.toml` 的精确 Git revision 准备 `ThirdParty/art3m1s-core`，Luau 迁移提交发布在 `shinki-android-isolation` 分支。
-- 稳定发布 `v0.4.0-fix.1`：`13bbc8bf2bc36556f9037a65a4fcc3a8c239d07a`，已包含在现有 `shinki` 历史中，无需重复合并。
-- `shinki-latest` 保留原生修复与嵌入适配历史。适配 crate 使用 Rust 1.98、edition 2024；不修改上游 crate 的 edition。
-- 来源历史、NativeVulkan/NativeMetal、文字、FFmpeg 9 与许可证保留。所有平台的脚本运行时统一迁移到 Luau，移除 Lua 5.1 backend 与选择 feature，兼容层保留 Artemis 使用的旧 Lua API。
+- 上游：[Alphaly2K/art3m1s-core](https://github.com/Alphaly2K/art3m1s-core)；fork：[Project-Shinkirou/art3m1s-core](https://github.com/Project-Shinkirou/art3m1s-core)。迁移起点来自 fork 的 `shinki-android-isolation` 分支。
+- 稳定版 `v0.4.0`（`d47e15e54e46fecfb99a0244c9fe7a4243cac895`）发布于 2026-09-09 14:40:30 UTC。最新稳定版 `v0.4.0-fix.1`（`13bbc8bf2bc36556f9037a65a4fcc3a8c239d07a`）发布于 2026-09-10 07:33:50 UTC，是前者的直接子提交，也是 fork 迁移起点 `a761f0926ee3c7280d696c8c36763500cd319194` 的祖先。两者之间的一笔提交增加了后端无关的视频表面导入（GL、Metal、Vulkan）、运行时图层接口及 C ABI；改用 `v0.4.0` 会退回这套行为。独立构建保留 `v0.4.0-fix.1` 归属及迁移起点，不合入私有渲染提交。
+- `shinki-latest` 保留原生修复与嵌入适配历史。适配 crate 使用 Rust 1.99、edition 2024；不修改上游 crate 的 edition。
+- 保留 NativeVulkan/NativeMetal、文字、FFmpeg 和许可证。所有平台沿用 vendored Luau 及 Artemis 旧 Lua API 兼容层，沿用产品锁定的 `mlua` 0.12.2、`mlua-sys` `ff96ed786295cae96f43ef1372bd22be0fbf7866` 与 Luau 744。
 
-跨平台补充：macOS 与 iOS（设备及模拟器）统一选择 NativeMetal；Android 保持 NativeVulkanHardware。移动端与 Apple 目标使用 FFmpeg 7.1.2 静态依赖闭包，由 ShinkiEMU xtask 提供目标安装前缀。
+macOS 保持 NativeMetal，Android 保持 NativeVulkanHardware。独立 CI 当前只接入 Windows x64；未新增 Linux、macOS、Android、iOS 或 OHOS 构建行。
 
 Android 动态核心通过 `CoreApi.extension("shinki.emu.android_context", 1)` 在会话启动前绑定当前库的 `ndk_context`，供 CPAL 使用。宿主传入进程生命周期内有效的 `JavaVM*` 与 Application JNI 全局引用，同组参数可重复调用。静态注册与上游独立宿主不变。
 
@@ -59,19 +59,23 @@ Manager 的 `HostPointer` 统一管理原生光标可见性，Slint 游戏区域
 
 原生修复分别提交 [PR #5](https://github.com/Alphaly2K/art3m1s-core/pull/5)（onLoad，`ad20b8afd01ce2807510fa4e08629afc8e62345b`）、[PR #7](https://github.com/Alphaly2K/art3m1s-core/pull/7)（PF8，`186ccc17fb10a6c6b3ee931d98a7c9d6830e722e`）及 [PR #9](https://github.com/Alphaly2K/art3m1s-core/pull/9)（AVIO，`348b931068d31bd75eb5ec804967ce4b86448aee`）。最新远端核对均为 open、未合并。packed stereo 使用显式 `(i16, i16)`；同一非对称双声道样本在原 scalar 和 tuple 路径均正确，不将其报告为已证实缺陷。
 
-## Release 构建与人工验收
+## 独立构建
 
-当前交付只构建 Release 原生核心，由用户在真实 Manager 窗口中人工验收标题、正文持续输入、基本菜单、存读档和关闭重开；不要求结局或正式性能对照。不再保留隐藏 HWND、合成游戏硬件驱动、音频测试音、自动输入/重开/截图等验收代码。普通纯逻辑边界测试与生产取消、输出租约、真实窗口状态查询修复保留。
+Windows x64 在 `windows-2025` runner 构建本仓库的 `shinki-emu-art3m1s-core`，输出 `shinki_emu_art3m1s_core.dll`，动态导出 `shinki_emu_query`。本地需要 Visual Studio x64 C++、LLVM/libclang、CMake、Ninja 和 Python 3.11+。Rust 工具链由 `rust-toolchain.toml` 固定。
 
 ```sh
-cargo xtask build --target x86_64-pc-windows-msvc --core art3m1s-core --release
+python .shinki/core-ci.py --target x86_64-pc-windows-msvc --mode standalone --out ../artemis-build-input
 ```
 
-上述命令从 ShinkiEMU 根目录运行。独立构建从 fork 根目录运行 `cargo build --locked --release -p shinki-emu-art3m1s-core`。适配 crate 的 `build.rs` 生成 `OUT_DIR/core-build.json`，记录目标、profile、ABI 及 fork 内的许可文件；许可变化触发重新生成。xtask 读取 Cargo 消息中的清单与真实 cdylib 路径。
+`shinki-emu-abi`、`shinki-emu-sdk`、`shinki-emu-build` 及 FFmpeg 构建辅助固定 `Project-Shinkirou/ShinkiEMU-CoreKit@58d00070ebe02030de1cde9e3d91abd696201067`。当前产品使用的 FFmpeg 绑定 `4d990f745d3605142240cb897063af12e20f7c2d` 仍引用旧仓库，根 manifest 将其辅助 crate 重定向到同一 CoreKit revision；实际 native 库由 CoreKit 的固定 vcpkg manifest 安装 FFmpeg 7.1.2 `x64-windows`。Vulkan 与源码构建的 shaderc 保持不变。Kira 为 `0.12.5` 生命周期补丁（见上文）；可选旧版桥继续使用原 CPAL 补丁，适配层使用 Kira 的 CPAL 0.18.2。
 
-`shinki-emu-abi`（`diagnostic-bridge`）、`shinki-emu-sdk`（`default-features = false, features = ["audio"]`）与 host-side `shinki-emu-build` 固定 `Project-Shinkirou/ShinkiEMU@9cd899babbb54cbc84c3e9fbddfe192c2f9200c8`。Artemis 与 Manager 共用 Luau，Android 静态链接不再引入第二种 Lua runtime。根 workspace 的 `[patch.crates-io]` 保留与该 SDK 精确要求一致的 Kira 0.12.2 `Project-Shinkirou/kira@7d8961b2` 与 CPAL 0.15.3 [Project-Shinkirou/cpal@ecfda841](https://github.com/Project-Shinkirou/cpal/commit/ecfda841a9140d60bbec1630d47ca91f1a77b8f3)（WASAPI 关闭修复并对齐 ALSA 绑定）。
+脚本运行窗口上下文换代回归和无需 GPU、音频设备或游戏的 ABI 生命周期测试，将一次成功的 Release Cargo 构建输出写入 `cargo.jsonl`。CI 由同一 CoreKit revision 检查 DLL 架构、查询符号、运行库闭包和许可证，保留 `core-build.json` 声明的原有通知。Android 适配层继续在 open 前要求宿主激活，并采用 CoreKit 的 ABI v3 扩展表；Android 专用回归覆盖不支持的扩展版本、空指针和未激活 open 拒绝，需要在 Android 目标单独运行。
 
-Windows 构建使用 MSVC、`VCPKG_ROOT` 指向 FFmpeg 9 的 vcpkg 安装（`x64-windows`）、`LIBCLANG_PATH` 指向 libclang。产物为 `shinki_emu_art3m1s_core.dll`，导出 `shinki_emu_query`；所需 FFmpeg DLL 随核心交付。静态链接进宿主时启用 `static-core`，经 `artemis_query` 取得同一 `CoreApi`。Windows shaderc 使用映射短路径（如 `subst`）规避 MSVC 对象路径上限。
+当前 CI 不打包或上传，也不沿用历史发布序号。需要打包时，先审核该提交使用的新归属文件及已批准的发布序号，再按 [CoreKit 合约](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit/blob/58d00070ebe02030de1cde9e3d91abd696201067/tools/core-ci/README.md) 调用该 revision 的 `.github/workflows/core-ci.yml`，指定 `producer: shinki-emu-art3m1s-core`、`plugin-id: art3m1s-core`、`mode: standalone` 和 `upload: false`。
+
+## 人工验收记录
+
+游戏验收由用户在真实 Manager 窗口中进行。独立 CI 不启动游戏。
 
 原生失焦暂停策略保持不变，不添加后台绕过。上游生产前端 [Art3m1s `2234686b9ccde9a4d6721ff0bfe8cf5364472bf7`](https://github.com/Alphaly2K/art3m1s/blob/2234686b9ccde9a4d6721ff0bfe8cf5364472bf7/lib/screens/player_screen.dart#L217-L245) 在 `inactive` 时设置 `_appActive=false`；[帧调度](https://github.com/Alphaly2K/art3m1s/blob/2234686b9ccde9a4d6721ff0bfe8cf5364472bf7/lib/screens/player_screen.dart#L603-L620) 随之停止 ticker。该前端声明 core 0.4.0 兼容，但没有精确 core gitlink；这里只记录源码依据。
 
