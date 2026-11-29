@@ -48,17 +48,26 @@ def check_reviewed_attribution(env):
     path = Path(attribution)
     if path.is_absolute() or ".." in path.parts:
         raise RuntimeError("attribution must be a Git-tracked path relative to the producer")
-    command_output(env, "git", "ls-files", "--error-unmatch", "--", path.as_posix())
-    data = json.loads((ROOT / path).read_text(encoding="utf-8"))
+    data = json.loads(command_output(env, "git", "show", f"HEAD:{path.as_posix()}"))
     if env.get("GITHUB_REF_TYPE") != "branch" or data.get("adapter_branch") != env.get("GITHUB_REF_NAME"):
         raise RuntimeError("dispatch on the reviewed adapter branch named in the attribution")
-    if data.get("upstream_identity") != {
-        "repo": "https://github.com/Alphaly2K/art3m1s-core",
-        "ref_kind": "tag",
-        "ref_name": "v0.4.0-fix.1",
-        "commit": "13bbc8bf2bc36556f9037a65a4fcc3a8c239d07a",
-    }:
-        raise RuntimeError("attribution must keep the official v0.4.0-fix.1 identity")
+    upstream = data["upstream_identity"]
+    repo = "https://github.com/Alphaly2K/art3m1s-core"
+    if upstream["repo"] != repo or upstream["ref_kind"] != "tag":
+        raise RuntimeError("attribution must name an official Artemis upstream tag")
+    ref = f"refs/tags/{upstream['ref_name']}"
+    command_output(env, "git", "check-ref-format", ref)
+    peeled = f"{ref}^{{}}"
+    listed = command_output(env, "git", "ls-remote", "--exit-code", repo, ref, peeled)
+    refs = {name: commit for commit, name in (line.split("\t") for line in listed.splitlines())}
+    commit = refs.get(peeled, refs[ref])
+    if upstream["commit"] != commit:
+        raise RuntimeError(f"reviewed commit differs from upstream tag {ref}")
+    if command_output(env, "git", "rev-parse", "--is-shallow-repository") == "true":
+        subprocess.run(["git", "fetch", "--no-tags", "--unshallow", "origin"],
+                       cwd=ROOT, env=env, check=True)
+    subprocess.run(["git", "merge-base", "--is-ancestor", commit, "HEAD"],
+                   cwd=ROOT, env=env, check=True)
 
 
 def windows_environment():
@@ -98,6 +107,10 @@ def windows_environment():
 
 def unix_environment(env, target, scratch):
     if target in MACOS:
+        if target == "x86_64-apple-darwin":
+            if env.get("RUNNER_ENVIRONMENT") == "github-hosted" and not shutil.which("nasm", path=env["PATH"]):
+                subprocess.run(["brew", "install", "nasm"], env=env, check=True)
+            require_tools(env, "nasm")
         require_tools(env, "xcrun", "cmake", "git", "make", "ninja", "pkg-config")
         env["SDKROOT"] = command_output(env, "xcrun", "--sdk", "macosx", "--show-sdk-path")
         env["MACOSX_DEPLOYMENT_TARGET"] = "13.0"
@@ -109,12 +122,16 @@ def unix_environment(env, target, scratch):
         return ("xcrun", "nm", "-gUj")
 
     packages = ["build-essential", "clang", "libclang-dev", "ninja-build", "pkg-config"]
+    if target.startswith("x86_64-"):
+        packages.append("nasm")
     if target == LINUX:
         packages += ["libasound2-dev", "patchelf"]
     if env.get("RUNNER_ENVIRONMENT") == "github-hosted":
         subprocess.run(["sudo", "apt-get", "update"], env=env, check=True)
         subprocess.run(["sudo", "apt-get", "install", "-y", *packages], env=env, check=True)
     require_tools(env, "cc", "c++", "clang", "cmake", "git", "make", "ninja", "pkg-config")
+    if target.startswith("x86_64-"):
+        require_tools(env, "nasm")
     if target == LINUX:
         require_tools(env, "nm", "patchelf")
         add_link_flag(env, "-Wl,-rpath,$ORIGIN")
