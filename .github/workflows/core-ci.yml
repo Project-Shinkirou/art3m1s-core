@@ -95,9 +95,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.attribution != '' &&
       github.repository == 'Project-Shinkirou/art3m1s-core'
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@58d00070ebe02030de1cde9e3d91abd696201067
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@6d6aebb00e9d8e8dc6dc69730e689aef47c9709f
     with:
-      corekit-rev: 58d00070ebe02030de1cde9e3d91abd696201067
+      corekit-rev: 6d6aebb00e9d8e8dc6dc69730e689aef47c9709f
       runner: >-
         ${{ inputs.stage-target == 'x86_64-pc-windows-msvc' && 'windows-2025' ||
             inputs.stage-target == 'aarch64-apple-darwin' && 'macos-15' ||
