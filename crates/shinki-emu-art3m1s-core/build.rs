@@ -12,6 +12,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "crates/shinki-emu-art3m1s-core/THIRD_PARTY_NOTICES.md",
         "crates/shinki-emu-art3m1s-core/MODIFICATIONS.md",
         "crates/pf8/LICENSE",
+        "crates/shinki-emu-art3m1s-core/licenses/asb-decrypt.txt",
     ] {
         let source = root.join(path);
         println!("cargo:rerun-if-changed={}", source.display());
