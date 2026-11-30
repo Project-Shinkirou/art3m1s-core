@@ -2,9 +2,9 @@ name: Artemis native core CI
 
 on:
   push:
-    branches: [shinki-android-isolation]
+    branches: [shinki]
   pull_request:
-    branches: [shinki-android-isolation]
+    branches: [shinki]
   workflow_dispatch:
     inputs:
       attribution:
