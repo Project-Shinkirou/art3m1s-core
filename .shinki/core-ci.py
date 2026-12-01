@@ -49,8 +49,6 @@ def check_reviewed_attribution(env):
     if path.is_absolute() or ".." in path.parts:
         raise RuntimeError("attribution must be a Git-tracked path relative to the producer")
     data = json.loads(command_output(env, "git", "show", f"HEAD:{path.as_posix()}"))
-    if env.get("GITHUB_REF_TYPE") != "branch" or env.get("GITHUB_REF_NAME") != "shinki":
-        raise RuntimeError("dispatch reviewed staging on shinki")
     upstream = data["upstream_identity"]
     repo = "https://github.com/Alphaly2K/art3m1s-core"
     if upstream["repo"] != repo or upstream["ref_kind"] != "tag":

@@ -1,6 +1,6 @@
 {
   "adapter_branch": "shinki-android-isolation",
-  "release_sequence": 9,
+  "release_sequence": 10,
   "upstream_identity": {
     "repo": "https://github.com/Alphaly2K/art3m1s-core",
     "ref_kind": "tag",
