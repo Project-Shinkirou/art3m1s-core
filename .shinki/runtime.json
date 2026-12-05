@@ -1,0 +1,10 @@
+{
+  "display_name": "Art3m1s",
+  "android_context": "required",
+  "implementations": [
+    {
+      "plugin_id": "art3m1s-core",
+      "family_id": "artemis"
+    }
+  ]
+}

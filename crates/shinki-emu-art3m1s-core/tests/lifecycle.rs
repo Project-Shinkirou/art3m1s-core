@@ -44,6 +44,31 @@ fn api() -> &'static CoreApi {
     );
     api
 }
+#[test]
+fn runtime_manifest_matches_native_descriptor() {
+    let api = api();
+    let mut descriptor = std::mem::MaybeUninit::<Descriptor>::uninit();
+    assert_eq!(
+        unsafe { api.describe.unwrap()(descriptor.as_mut_ptr(), &mut Error::default()) },
+        OK
+    );
+    let descriptor = unsafe { descriptor.assume_init() };
+    unsafe { descriptor.validate() }.unwrap();
+    let runtime: serde_json::Value =
+        serde_json::from_str(include_str!("../../../.shinki/runtime.json")).unwrap();
+    assert_eq!(
+        runtime["display_name"],
+        unsafe { descriptor.display_name.text(128) }.unwrap()
+    );
+    assert_eq!(
+        runtime["implementations"],
+        serde_json::json!([{
+            "plugin_id": unsafe { descriptor.plugin_id.text(128) }.unwrap(),
+            "family_id": unsafe { descriptor.family_id.text(128) }.unwrap(),
+        }])
+    );
+}
+
 fn open<'a>(
     api: &CoreApi,
     root: &std::path::Path,
