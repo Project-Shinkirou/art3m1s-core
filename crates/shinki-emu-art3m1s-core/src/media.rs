@@ -355,10 +355,14 @@ fn parse_media(bytes: &[u8], resources: &HostResources) -> NativeResult<Vec<Mixe
             } else {
                 0
             };
+            // 缺失的音频资源不终止会话：丢弃这条播放命令，脚本继续执行。
+            let Some(sources) = resolve_sources(&p, resources)? else {
+                return Ok(Vec::new());
+            };
             MixerCommand::Play {
                 id,
                 channel,
-                sources: resolve_sources(&p, resources)?,
+                sources,
                 loop_play: p.r#loop,
                 gain: compat_gain(p.gain),
                 pan: compat_pan(p.pan),
@@ -399,21 +403,41 @@ fn parse_media(bytes: &[u8], resources: &HostResources) -> NativeResult<Vec<Mixe
     };
     Ok(vec![command])
 }
-fn resolve_sources(p: &PlayPayload, resources: &HostResources) -> NativeResult<SourcePair> {
-    let open = |path: &str| -> NativeResult<Arc<dyn MediaSource>> {
-        resources
-            .open_media_source(path)
-            .map_err(|e| error::invalid("SHINKI_EMU_ARTEMIS_AUDIO_SOURCE", e.to_string()))
+/// 解析播放命令引用的音频资源。基础资源缺失时返回 `Ok(None)`，调用方丢弃这条
+/// 播放命令；循环资源缺失只丢弃循环点。解码与设备故障仍以
+/// `SHINKI_EMU_ARTEMIS_AUDIO_SOURCE` 失败。
+fn resolve_sources(p: &PlayPayload, resources: &HostResources) -> NativeResult<Option<SourcePair>> {
+    let open = |path: &str| -> NativeResult<Option<Arc<dyn MediaSource>>> {
+        match resources.open_media_source(path) {
+            Ok(source) => Ok(Some(source)),
+            Err(message) if art3m1s_core::host_files::is_missing_resource(&message) => Ok(None),
+            Err(message) => Err(error::invalid("SHINKI_EMU_ARTEMIS_AUDIO_SOURCE", message)),
+        }
     };
-    Ok(SourcePair {
-        base: open(p.resolved_file.as_deref().unwrap_or(&p.file))?,
-        loop_file: p
-            .resolved_loop_file
-            .as_deref()
-            .or(p.loop_file.as_deref())
-            .map(open)
-            .transpose()?,
-    })
+    let path = p.resolved_file.as_deref().unwrap_or(&p.file);
+    let Some(base) = open(path)? else {
+        tracing::warn!(
+            event = "shinki.emu.artemis.audio_source_missing",
+            path,
+            "skipping playback of a missing audio resource"
+        );
+        return Ok(None);
+    };
+    let loop_file = match p.resolved_loop_file.as_deref().or(p.loop_file.as_deref()) {
+        Some(loop_path) => {
+            let source = open(loop_path)?;
+            if source.is_none() {
+                tracing::warn!(
+                    event = "shinki.emu.artemis.audio_source_missing",
+                    path = loop_path,
+                    "ignoring a missing loop point"
+                );
+            }
+            source
+        }
+        None => None,
+    };
+    Ok(Some(SourcePair { base, loop_file }))
 }
 fn channel_of(name: &str) -> Option<Channel> {
     match name {

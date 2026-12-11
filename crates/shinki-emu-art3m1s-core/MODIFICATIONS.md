@@ -28,7 +28,7 @@ Android 动态核心通过 `CoreApi.extension("shinki.emu.android_context", 1)` 
 
 适配入口切换为 `shinki_emu_query`；静态 `artemis_query` 返回同一 `CoreApi`，静态链接启用 `static-core`。删除旧 ProviderModule、Host advance 和必需 PCM sink。诊断先于 describe/probe/open；动态安装共享 diagnostic bridge，静态使用宿主 subscriber。不声明文字或资源 Hook。
 
-会话专属 native owner 创建、驱动和销毁原 VM、Vulkan/Metal、FFmpeg、资源与存档。上游没有设备 mixer，沿用现有 SDK Symphonia/Kira 解码混音，改由该会话的 Kira CPAL backend 持有真实设备；设备失败直接返回错误，不选 NullAudio。取消独立设置原子状态、唤醒 owner 并失效阻塞的 Host window 服务；关闭等待 owner 和音频 worker，库继续驻留。未支持的原生 UI/media 命令仍明确报错。
+会话专属 native owner 创建、驱动和销毁原 VM、Vulkan/Metal、FFmpeg、资源与存档。上游没有设备 mixer，沿用现有 SDK Symphonia/Kira 解码混音，改由该会话的 Kira CPAL backend 持有真实设备；设备失败直接返回错误，不选 NullAudio。取消独立设置原子状态、唤醒 owner 并失效阻塞的 Host window 服务；关闭等待 owner 和音频 worker，库继续驻留。未支持的原生 UI/media 命令仍明确报错。`bgm`、`se`、`voice` 引用的资源不存在时丢弃该条播放命令，缺失的 `loop_file` 只丢弃循环点；`SHINKI_EMU_ARTEMIS_AUDIO_SOURCE` 保留给真正的读取与设备故障。
 
 Kira 采用 `0.12.5`，以发布来源 `v0.12.5` 为基线，使用重放到该版本的 native-owner 生命周期修复 [Project-Shinkirou/kira@d3b2c85160361adcd7c899bfd91c09b31cf7979c](https://github.com/Project-Shinkirou/kira/commit/d3b2c85160361adcd7c899bfd91c09b31cf7979c)。该补丁新增 `stop_and_join`、可 join 的 stream-manager worker、spawn/panic 错误及生命周期测试；Artemis 的 `audio::mixer::run` 在所有退出路径调用 `manager.backend_mut().stop_and_join()`。Artemis 与 ShinkiEMU workspace 统一使用该 0.12.5 revision，避免 `StaticSoundData` 跨 crate 实例不兼容。
 
@@ -92,4 +92,3 @@ Linux 通过 `$ORIGIN` 加载同目录 FFmpeg，并用 Cargo 原生报告定位�
 已观察到真实窗口可以启动会话，并曾取得实际前台焦点；日志出现字体加载、Ogg 解码和私有自动存档。随后仅得到 `SHINKI_EMU_SESSION_FAILED` 与 `SHINKI_EMU_ARTEMIS_CLOSED`，没有具体底层错误，故保留为未归因失败，不认定可玩流程通过，也不归入旧 PF8/AVIO/onLoad 问题。停止自动化后不继续复现，不主动关闭用户窗口；仍由窗口引用的私有游戏和 runtime 保留，错误日志留在 ignored 工作区。
 
 严格最小钩子仍待上游修复合并。许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-

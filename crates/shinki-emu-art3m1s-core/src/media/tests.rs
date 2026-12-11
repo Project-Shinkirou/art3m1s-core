@@ -15,9 +15,44 @@ fn rejects_video_without_fabricating_completion() {
     events.set_enabled(false);
 }
 #[test]
-fn missing_audio_and_loop_resource_are_errors() {
+fn missing_audio_source_skips_the_play_command() {
+    let directory = tempfile::tempdir().unwrap();
+    let resources = HostResources::new();
+    resources.mount_directory(directory.path()).unwrap();
+    let commands = parse_media(
+        br#"{"kind":"audio_se_play","payload":{"id":"boot","file":"sound/sysse/none.ogg"}}"#,
+        &resources,
+    )
+    .unwrap();
+    assert!(commands.is_empty());
+}
+#[test]
+fn missing_loop_file_keeps_the_play_without_a_loop_point() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(directory.path().join("intro.ogg"), b"intro").unwrap();
+    let resources = HostResources::new();
+    resources.mount_directory(directory.path()).unwrap();
+    let commands = parse_media(
+        br#"{"kind":"audio_bgm_play","payload":{
+            "file":"intro.ogg","loop_file":"missing-loop.ogg","loop":true
+        }}"#,
+        &resources,
+    )
+    .unwrap();
+    assert!(matches!(
+        &commands[..],
+        [MixerCommand::Play {
+            sources: SourcePair {
+                loop_file: None,
+                ..
+            },
+            ..
+        }]
+    ));
+}
+#[test]
+fn invalid_audio_commands_are_still_rejected() {
     for payload in [
-        r#"{"kind":"audio_bgm_play","payload":{"file":"missing.ogg"}}"#,
         r#"{"kind":"audio_set_volume","payload":{"channel":"unknown","value":1}}"#,
         r#"{"kind":"audio_bgm_pan","payload":{"pan":"bad"}}"#,
     ] {
