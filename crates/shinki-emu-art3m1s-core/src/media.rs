@@ -279,11 +279,12 @@ fn parse_ui(bytes: &[u8]) -> NativeResult<WindowCommand> {
             autohide: Option<u64>,
         }
         let mouse: Mouse = parse(envelope.payload)?;
+        let (visible, autohide_ms) = pointer_policy(mouse.hide, mouse.autohide);
         Ok(WindowCommand::Pointer {
             x: mouse.left,
             y: mouse.top,
-            visible: mouse.hide.map(|hide| hide == 0),
-            autohide_ms: mouse.autohide,
+            visible,
+            autohide_ms,
         })
     } else {
         Err(error::invalid(
@@ -295,6 +296,38 @@ fn parse_ui(bytes: &[u8]) -> NativeResult<WindowCommand> {
         ))
     }
 }
+/// Idle delay used when the script enables cursor hiding without a duration.
+///
+/// Artemis drives `[mouse]` from one config item whose values are either -1
+/// (never hide), 0 (unset) or a timeout in milliseconds, and the unset default
+/// arrives as `hide=1, autohide=0`. Reading nonzero `hide` as "hide right now"
+/// would leave the pointer invisible for the whole session, because the script
+/// layer has no way to draw a cursor of its own. A one-second idle delay is the
+/// shortest value the configurable options offer, so it is the least surprising
+/// substitute for "the engine default".
+const DEFAULT_IDLE_HIDE_MS: u64 = 1000;
+
+/// Maps an Artemis `[mouse]` request to host pointer policy.
+///
+/// `hide` selects idle auto-hiding instead of an immediate visibility change:
+/// `0` is an explicit request to keep the pointer visible, a nonzero value only
+/// enables auto-hiding (with `autohide` or [`DEFAULT_IDLE_HIDE_MS`]). `null`
+/// leaves the host setting untouched, as the native contract promises.
+fn pointer_policy(hide: Option<i32>, autohide: Option<u64>) -> (Option<bool>, Option<u64>) {
+    match hide {
+        Some(0) => (Some(true), autohide),
+        Some(_) => (
+            None,
+            Some(
+                autohide
+                    .filter(|ms| *ms > 0)
+                    .unwrap_or(DEFAULT_IDLE_HIDE_MS),
+            ),
+        ),
+        None => (None, autohide),
+    }
+}
+
 fn invalid() -> NativeError {
     error::invalid(
         "SHINKI_EMU_ARTEMIS_MEDIA_COMMAND",

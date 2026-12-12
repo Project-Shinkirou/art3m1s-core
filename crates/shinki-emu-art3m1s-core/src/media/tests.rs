@@ -175,7 +175,7 @@ fn native_mouse_preserves_nulls_and_pending_caption() {
         Some(WindowCommand::Pointer {
             x: Some(12),
             y: None,
-            visible: Some(false),
+            visible: None,
             autohide_ms: Some(1000)
         })
     ));
@@ -193,11 +193,14 @@ fn native_mouse_preserves_nulls_and_pending_caption() {
 }
 
 #[test]
-fn native_mouse_distinguishes_explicit_visibility_from_idle_policy() {
+fn native_mouse_treats_nonzero_hide_as_idle_policy() {
     for (payload, expected_visible, expected_autohide) in [
         (r#"{"hide":0}"#, Some(true), None),
-        (r#"{"hide":1}"#, Some(false), None),
-        (r#"{"hide":-1}"#, Some(false), None),
+        (r#"{"hide":0,"autohide":1000}"#, Some(true), Some(1000)),
+        (r#"{"hide":1}"#, None, Some(1000)),
+        (r#"{"hide":1,"autohide":0}"#, None, Some(1000)),
+        (r#"{"hide":1,"autohide":5000}"#, None, Some(5000)),
+        (r#"{"hide":-1}"#, None, Some(1000)),
         (r#"{"autohide":1000}"#, None, Some(1000)),
         (r#"{"autohide":0}"#, None, Some(0)),
         (r#"{"hide":null,"autohide":null}"#, None, None),
@@ -213,8 +216,8 @@ fn native_mouse_distinguishes_explicit_visibility_from_idle_policy() {
             panic!("mouse configuration must remain a pointer command");
         };
         assert_eq!((x, y), (None, None));
-        assert_eq!(visible, expected_visible);
-        assert_eq!(autohide_ms, expected_autohide);
+        assert_eq!(visible, expected_visible, "payload {payload}");
+        assert_eq!(autohide_ms, expected_autohide, "payload {payload}");
     }
 }
 
