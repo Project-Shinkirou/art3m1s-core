@@ -17,7 +17,7 @@ use art3m1s_core::host_files::HostResources;
 use art3m1s_core::media::MediaSource;
 use serde::Deserialize;
 
-use crate::audio::{Channel, MixerCommand, SourcePair};
+use crate::audio::{BaseSource, Channel, MixerCommand, SourcePair};
 
 /// Wire envelope pushed by the core's `push_media`.
 #[derive(Deserialize)]
@@ -318,7 +318,7 @@ fn parse_media(bytes: &[u8], resources: &HostResources) -> NativeResult<Vec<Mixe
                 id: p.id,
                 channel: Channel::Video,
                 sources: SourcePair {
-                    base: Arc::new(VideoAudioSource::open(&p.path)?),
+                    base: BaseSource::Media(Arc::new(VideoAudioSource::open(&p.path)?)),
                     loop_file: None,
                 },
                 loop_play: p.r#loop,
@@ -355,10 +355,8 @@ fn parse_media(bytes: &[u8], resources: &HostResources) -> NativeResult<Vec<Mixe
             } else {
                 0
             };
-            // 缺失的音频资源不终止会话：丢弃这条播放命令，脚本继续执行。
-            let Some(sources) = resolve_sources(&p, resources)? else {
-                return Ok(Vec::new());
-            };
+            // 缺失的音频资源不终止会话：改用静音占位，播放仍会产生完成通知。
+            let sources = resolve_sources(&p, resources)?;
             MixerCommand::Play {
                 id,
                 channel,
@@ -403,10 +401,9 @@ fn parse_media(bytes: &[u8], resources: &HostResources) -> NativeResult<Vec<Mixe
     };
     Ok(vec![command])
 }
-/// 解析播放命令引用的音频资源。基础资源缺失时返回 `Ok(None)`，调用方丢弃这条
-/// 播放命令；循环资源缺失只丢弃循环点。解码与设备故障仍以
-/// `SHINKI_EMU_ARTEMIS_AUDIO_SOURCE` 失败。
-fn resolve_sources(p: &PlayPayload, resources: &HostResources) -> NativeResult<Option<SourcePair>> {
+/// 解析播放命令引用的音频资源。基础资源缺失时改用静音占位，循环资源缺失只丢弃
+/// 循环点。解码与设备故障仍以 `SHINKI_EMU_ARTEMIS_AUDIO_SOURCE` 失败。
+fn resolve_sources(p: &PlayPayload, resources: &HostResources) -> NativeResult<SourcePair> {
     let open = |path: &str| -> NativeResult<Option<Arc<dyn MediaSource>>> {
         match resources.open_media_source(path) {
             Ok(source) => Ok(Some(source)),
@@ -418,10 +415,13 @@ fn resolve_sources(p: &PlayPayload, resources: &HostResources) -> NativeResult<O
     let Some(base) = open(path)? else {
         tracing::warn!(
             event = "shinki.emu.artemis.audio_source_missing",
-            path,
-            "skipping playback of a missing audio resource"
+            resource = path,
+            "playing silence for a missing audio resource"
         );
-        return Ok(None);
+        return Ok(SourcePair {
+            base: BaseSource::Silent,
+            loop_file: None,
+        });
     };
     let loop_file = match p.resolved_loop_file.as_deref().or(p.loop_file.as_deref()) {
         Some(loop_path) => {
@@ -429,7 +429,7 @@ fn resolve_sources(p: &PlayPayload, resources: &HostResources) -> NativeResult<O
             if source.is_none() {
                 tracing::warn!(
                     event = "shinki.emu.artemis.audio_source_missing",
-                    path = loop_path,
+                    resource = loop_path,
                     "ignoring a missing loop point"
                 );
             }
@@ -437,7 +437,10 @@ fn resolve_sources(p: &PlayPayload, resources: &HostResources) -> NativeResult<O
         }
         None => None,
     };
-    Ok(Some(SourcePair { base, loop_file }))
+    Ok(SourcePair {
+        base: BaseSource::Media(base),
+        loop_file,
+    })
 }
 fn channel_of(name: &str) -> Option<Channel> {
     match name {

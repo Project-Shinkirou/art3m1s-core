@@ -15,7 +15,7 @@ fn rejects_video_without_fabricating_completion() {
     events.set_enabled(false);
 }
 #[test]
-fn missing_audio_source_skips_the_play_command() {
+fn missing_audio_source_plays_silence_to_keep_completion() {
     let directory = tempfile::tempdir().unwrap();
     let resources = HostResources::new();
     resources.mount_directory(directory.path()).unwrap();
@@ -24,7 +24,16 @@ fn missing_audio_source_skips_the_play_command() {
         &resources,
     )
     .unwrap();
-    assert!(commands.is_empty());
+    assert!(matches!(
+        &commands[..],
+        [MixerCommand::Play {
+            sources: SourcePair {
+                base: BaseSource::Silent,
+                loop_file: None,
+            },
+            ..
+        }]
+    ));
 }
 #[test]
 fn missing_loop_file_keeps_the_play_without_a_loop_point() {
@@ -237,8 +246,11 @@ fn native_video_audio_keeps_an_open_source_after_temporary_cleanup() {
     assert_eq!(*channel, Channel::Video);
     assert!(*loop_play);
     assert!(!path.exists());
+    let BaseSource::Media(base) = &sources.base else {
+        panic!("video audio must keep its source open");
+    };
     let mut bytes = [0; 5];
-    assert_eq!(sources.base.read_at(7, &mut bytes).unwrap(), 5);
+    assert_eq!(base.read_at(7, &mut bytes).unwrap(), 5);
     assert_eq!(&bytes, b"audio");
     let stop = parse_media(
         br#"{"kind":"video_audio_stop","payload":{"id":null}}"#,
