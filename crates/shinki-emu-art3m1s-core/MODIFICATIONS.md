@@ -53,6 +53,8 @@ CPU 捕获沿用原生完整 stage target，报告实际 L=R；窗口 drawable �
 
 鼠标适配把原生 `hide` 读作空闲自动消隐的开关，而不是立即隐藏：`hide=0` 表示显式可见，非零 `hide` 只开启自动消隐，时长取 `autohide`（毫秒）；未给出正数时长时套用 1 秒默许值。`null` 不修改已有设置。上游 Art3m1s 把 `hide=1` 当成永久隐藏，但 Artemis 脚本自己只能配置 1/5/10 秒与不消去四档，默认档恰好发送 `hide=1, autohide=0`，且脚本层没有绘制光标贴图的入口，按显式隐藏处理会让进入游戏后系统指针永久消失。空闲隐藏在指针活动后解除；核心继续只发送原生命令，不增加绘制或窗口旁路。
 
+文本再现标签（`var system=get_message_tags` / `get_backlog_tags`）不再序列化成 `[font size="40"]` 这类标签源码，而是 `标签名,键,值,…` 的令牌串，与脚本用 `explode(",", …)` 两两取参数的读法一致。部分作品的文字排版脚本靠它读取正在生效的 `size`、`spacebottom` 等字体参数，括号写法会让这些查询返回无法解析的字符串。`get_message_tags` 遇到 `id` 为空或 `0`（未定义变量哨兵）时落到当前消息层，让未收到 `[chgmsg]` 前就查询的脚本也能拿到本页标签。
+
 原生 `[dialog]` 的 `dialog_show` 改由 Host 的 `WINDOW_MODAL` 呈现：标题、正文、`hasCancel` 决定 OK/Cancel 按钮，`textfield` 映射为 `MODAL_TEXT_INPUT` 并带初值；答复经核心原有 `submit_dialog_response(accepted, text)` 写回。Host 取消模态视为 Cancel，会话取消时不提交答复。行为对应上游 [Art3m1s `submitDialog`](https://github.com/Alphaly2K/Art3m1s/blob/2234686b9ccde9a4d6721ff0bfe8cf5364472bf7/lib/engine/backends/art3m1s_engine_runtime.dart)。`[exit]` 与 Lua `e:exit()` 由会话以 `SESSION_FINISHED` 结束，不退出进程；`[exit]` 不阻塞脚本，同帧随后排队的 UI 不再呈现。`[yesno]` 在核心中既不发 UI 命令也无答复入口，维持原状。会话级回归（`tests/lifecycle.rs`，需真实 GPU 与音频，默认 `#[ignore]`）以合成 PF6 覆盖 exit、`e:exit()`、确认后退出与取消后继续运行。
 
 Manager 的 `HostPointer` 统一管理原生光标可见性，Slint 游戏区域不再同时声明 `mouse-cursor: none`。Slint 1.17.1 更换控件光标形状时也调用 winit `set_cursor_visible`，Host 在事件分发后重新同步，不能用上次写入值缓存冒充当前 OS 状态。游戏区域以外、失焦、宿主模态/错误/工具面板显示时恢复系统指针并暂停空闲计时；重新进入后重新计时，仍遵守游戏显式隐藏。退出会话清除显式与空闲隐藏，重开不继承旧状态。窗口句柄和指针定位失败保留底层错误。纯逻辑回归覆盖这些状态转换和原生命令映射；Release 真实指针效果由用户人工验收，不自动启动游戏或注入输入。
