@@ -320,9 +320,6 @@ unsafe extern "C" fn input(
         owner.input(inputs)
     })
 }
-unsafe extern "C" fn control(_session: Session, _command: u32, error: *mut Error) -> Status {
-    failure(error, UNSUPPORTED, "SHINKI_EMU_ARTEMIS_CONTROL", "unsupported native control")
-}
 unsafe extern "C" fn state(session: Session, out: *mut SessionState, error: *mut Error) -> Status {
     if out.is_null() {
         return failure(
@@ -353,7 +350,7 @@ unsafe extern "C" fn state(session: Session, out: *mut SessionState, error: *mut
 }
 unsafe extern "C" fn release(owner: *mut c_void) {
     if !owner.is_null() {
-        drop(unsafe { Box::from_raw(owner.cast::<Arc<Vec<u8>>>()) });
+        drop(unsafe { Arc::from_raw(owner.cast::<Vec<u8>>()) });
     }
 }
 unsafe extern "C" fn frame(
@@ -394,7 +391,7 @@ unsafe extern "C" fn frame(
             } else {
                 value.state = FRAME_READY;
                 value.cpu.pixels = Bytes::new(pixels.as_slice());
-                value.cpu.owner = Box::into_raw(Box::new(pixels.clone())).cast();
+                value.cpu.owner = Arc::into_raw(Arc::clone(pixels)).cast_mut().cast();
                 value.cpu.release = Some(release);
             }
         }
@@ -423,31 +420,38 @@ unsafe extern "C" fn close(session: Session, error: *mut Error) -> Status {
         owner.shutdown()
     })
 }
+static SERVICES: shinki_emu_abi::StandardExtensions =
+    shinki_emu_abi::standard_extensions!(Some(initialize), Some(probe), None, Some(frame));
+
 unsafe extern "C" fn extension(id: Bytes, version: u32, out: *mut *const c_void) -> Status {
-    if out.is_null() {
+    if out.is_null() || !out.is_aligned() {
         return INVALID_ARGUMENT;
     }
     unsafe {
         *out = ptr::null();
+    }
+    let key = match unsafe { id.as_slice(isize::MAX as usize) } {
+        Ok(key) => key,
+        Err(status) => return status,
+    };
+    if let Some(table) = SERVICES.resolve(key, version) {
+        unsafe { out.write(table) };
+        return shinki_emu_abi::OK;
     }
     #[cfg(all(target_os = "android", not(feature = "static-core")))]
     if let Some(table) = unsafe { crate::android_context::extension(id, version) } {
         unsafe { *out = table };
         return OK;
     }
-    let _ = (id, version);
     UNSUPPORTED
 }
 static API: CoreApi = CoreApi {
     header: Header::of::<CoreApi>(),
-    initialize: Some(initialize),
+    layout: shinki_emu_abi::CORE_LAYOUT,
     describe: Some(describe),
-    probe: Some(probe),
     open: Some(open),
     input: Some(input),
-    control: Some(control),
     state: Some(state),
-    frame: Some(frame),
     cancel: Some(cancel),
     close: Some(close),
     extension: Some(extension),
@@ -457,7 +461,7 @@ static API: CoreApi = CoreApi {
 /// # Safety
 /// A non-null `out` must point to writable storage for one `*const CoreApi`.
 pub unsafe extern "C" fn query(version: u32, out: *mut *const CoreApi) -> Status {
-    if out.is_null() {
+    if out.is_null() || !out.is_aligned() {
         return INVALID_ARGUMENT;
     }
     unsafe {
@@ -475,4 +479,44 @@ pub unsafe extern "C" fn query(version: u32, out: *mut *const CoreApi) -> Status
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn shinki_emu_query(version: u32, out: *mut *const CoreApi) -> Status {
     unsafe { query(version, out) }
+}
+
+#[test]
+fn query_negotiates_v4_frame_and_discovery_tables() {
+    use shinki_emu_abi::*;
+    let mut raw = std::ptr::null();
+    unsafe {
+        assert_eq!(query(4, &mut raw), OK);
+        let api = &*raw;
+        api.validate().unwrap();
+        let frame = api
+            .table::<CpuFrameV1>(CPU_FRAME_EXTENSION, CpuFrameV1::HEADER)
+            .unwrap()
+            .unwrap();
+        assert!(frame.frame.is_some());
+        let probe = api
+            .table::<ProbeV1>(PROBE_EXTENSION, ProbeV1::HEADER)
+            .unwrap()
+            .unwrap();
+        assert!(probe.probe.is_some());
+        let sink = api
+            .table::<DiagnosticsSinkV1>(DIAGNOSTICS_EXTENSION, DiagnosticsSinkV1::HEADER)
+            .unwrap()
+            .unwrap();
+        assert!(sink.initialize.is_some());
+        assert!(
+            api.table::<SessionControlV1>(SESSION_CONTROL_EXTENSION, SessionControlV1::HEADER)
+                .unwrap()
+                .is_none()
+        );
+        let mut newer = CpuFrameV1::HEADER;
+        newer.version += 1;
+        assert!(
+            api.table::<CpuFrameV1>(CPU_FRAME_EXTENSION, newer)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(query(3, &mut raw), UNSUPPORTED);
+        assert!(raw.is_null());
+    }
 }

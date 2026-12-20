@@ -39,7 +39,12 @@ fn api() -> &'static CoreApi {
         flush: Some(flush),
     };
     assert_eq!(
-        unsafe { api.initialize.unwrap()(&diagnostics, &mut Error::default()) },
+        unsafe { api
+                .table::<DiagnosticsSinkV1>(DIAGNOSTICS_EXTENSION, DiagnosticsSinkV1::HEADER)
+                .unwrap()
+                .unwrap()
+                .initialize
+                .unwrap()(&diagnostics, &mut Error::default()) },
         OK
     );
     api
@@ -107,6 +112,8 @@ fn open<'a>(
         },
         module_owner: ptr::null_mut(),
         render_extent,
+        services: ptr::null(),
+        service_count: 0,
     };
     let mut output = std::mem::MaybeUninit::<OpenResult>::uninit();
     let status = unsafe { api.open.unwrap()(&request, output.as_mut_ptr(), error) };

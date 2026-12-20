@@ -16,12 +16,12 @@ default = []
 static-core = []
 
 [dependencies]
-shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58d00070ebe02030de1cde9e3d91abd696201067", features = ["diagnostic-bridge"] }
+shinki-emu-abi = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "86b061971e5cd4e6a249e9d159ab939128d3d086", features = ["diagnostic-bridge"] }
 art3m1s-core = { path = "../..", default-features = false, features = ["artemis-ffmpeg"] }
 encoding_rs = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58d00070ebe02030de1cde9e3d91abd696201067", default-features = false, features = ["audio"] }
+shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "86b061971e5cd4e6a249e9d159ab939128d3d086", default-features = false, features = ["audio"] }
 kira = { version = "=0.12.5", default-features = false, features = ["cpal"] }
 tracing = "0.1"
 parking_lot = "0.12"
@@ -39,7 +39,7 @@ art3m1s-core = { path = "../..", default-features = false, features = ["metal-ba
 tempfile = "3"
 
 [build-dependencies]
-shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "58d00070ebe02030de1cde9e3d91abd696201067" }
+shinki-emu-build = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "86b061971e5cd4e6a249e9d159ab939128d3d086" }
 
 [package.metadata.shinki]
 upstream = "https://github.com/Alphaly2K/art3m1s-core"
