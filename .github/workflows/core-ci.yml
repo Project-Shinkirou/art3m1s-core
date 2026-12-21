@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 env:
-  COREKIT_REV: 86b061971e5cd4e6a249e9d159ab939128d3d086
+  COREKIT_REV: e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
 
 jobs:
   build:
@@ -91,9 +91,9 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && inputs.attribution != '' &&
       github.repository == 'Project-Shinkirou/art3m1s-core'
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@86b061971e5cd4e6a249e9d159ab939128d3d086
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
     with:
-      corekit-rev: 86b061971e5cd4e6a249e9d159ab939128d3d086
+      corekit-rev: e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
       runner: >-
         ${{ inputs.stage-target == 'x86_64-pc-windows-msvc' && 'windows-2025' ||
             inputs.stage-target == 'aarch64-apple-darwin' && 'macos-15' ||

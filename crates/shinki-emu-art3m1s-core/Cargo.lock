@@ -2599,7 +2599,7 @@ dependencies = [
 [[package]]
 name = "shinki-emu-abi"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=86b061971e5cd4e6a249e9d159ab939128d3d086#86b061971e5cd4e6a249e9d159ab939128d3d086"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922#e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922"
 dependencies = [
  "tracing",
  "tracing-log",
@@ -2618,32 +2618,10 @@ dependencies = [
  "serde",
  "serde_json",
  "shinki-emu-abi",
- "shinki-emu-build 0.1.0 (git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=86b061971e5cd4e6a249e9d159ab939128d3d086)",
+ "shinki-emu-build 0.1.0 (git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922)",
  "shinki-emu-sdk",
  "tempfile",
  "tracing",
-]
-
-[[package]]
-name = "shinki-emu-build"
-version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=86b061971e5cd4e6a249e9d159ab939128d3d086#86b061971e5cd4e6a249e9d159ab939128d3d086"
-dependencies = [
- "anyhow",
- "cc",
- "dunce",
- "flate2",
- "hex",
- "object",
- "pkg-config",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
- "toml",
- "zip",
 ]
 
 [[package]]
@@ -2669,9 +2647,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "shinki-emu-build"
+version = "0.1.0"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922#e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922"
+dependencies = [
+ "anyhow",
+ "cc",
+ "dunce",
+ "flate2",
+ "hex",
+ "object",
+ "pkg-config",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "toml",
+ "zip",
+]
+
+[[package]]
 name = "shinki-emu-sdk"
 version = "0.1.0"
-source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=86b061971e5cd4e6a249e9d159ab939128d3d086#86b061971e5cd4e6a249e9d159ab939128d3d086"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922#e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922"
 dependencies = [
  "cc",
  "kira",

@@ -14,7 +14,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-const CAPABILITIES: u64 = CAP_CPU_SURFACE | CAP_RENDER_EXTENT;
+const CAPABILITIES: shinki_emu_abi::BehaviorQuery = shinki_emu_abi::behaviors!(CAP_CPU_SURFACE => 1, CAP_RENDER_EXTENT => 1);
 const RENDER_EXTENT: RenderExtentSupport = RenderExtentSupport {
     min: Extent {
         width: 1,
@@ -132,7 +132,7 @@ unsafe extern "C" fn describe(out: *mut Descriptor, error: *mut Error) -> Status
                 family_id: Bytes::new(b"artemis"),
                 plugin_id: Bytes::new(b"art3m1s-core"),
                 version: Bytes::new(env!("CARGO_PKG_VERSION").as_bytes()),
-                capabilities: CAPABILITIES,
+                behavior: Some(CAPABILITIES),
                 formats: METADATA.formats.as_ptr(),
                 format_count: 1,
                 configuration: METADATA.fields.as_ptr(),
@@ -213,7 +213,7 @@ unsafe extern "C" fn open(
     let header = unsafe { (*request).header };
     if header.accepts::<OpenRequest>()
         && RENDER_EXTENT
-            .validate_request(CAPABILITIES, unsafe { (*request).render_extent })
+            .validate_request(true, unsafe { (*request).render_extent })
             .is_err()
     {
         return failure(
@@ -423,7 +423,15 @@ unsafe extern "C" fn close(session: Session, error: *mut Error) -> Status {
 static SERVICES: shinki_emu_abi::StandardExtensions =
     shinki_emu_abi::standard_extensions!(Some(initialize), Some(probe), None, Some(frame));
 
-unsafe extern "C" fn extension(id: Bytes, version: u32, out: *mut *const c_void) -> Status {
+unsafe extern "C" fn extension(
+    name: shinki_emu_abi::Bytes,
+    version: u32,
+    output: *mut *const std::ffi::c_void,
+) -> shinki_emu_abi::Status {
+    unsafe { shinki_emu_abi::extensions_v1(resolve_v1, name, version, output) }
+}
+
+unsafe extern "C" fn resolve_v1(id: Bytes, version: u32, out: *mut *const c_void) -> Status {
     if out.is_null() || !out.is_aligned() {
         return INVALID_ARGUMENT;
     }
