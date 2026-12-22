@@ -51,16 +51,25 @@ def check_reviewed_attribution(env):
     data = json.loads(command_output(env, "git", "show", f"HEAD:{path.as_posix()}"))
     upstream = data["upstream_identity"]
     repo = "https://github.com/Alphaly2K/art3m1s-core"
-    if upstream["repo"] != repo or upstream["ref_kind"] != "tag":
-        raise RuntimeError("attribution must name an official Artemis upstream tag")
-    ref = f"refs/tags/{upstream['ref_name']}"
-    command_output(env, "git", "check-ref-format", ref)
-    peeled = f"{ref}^{{}}"
-    listed = command_output(env, "git", "ls-remote", "--exit-code", repo, ref, peeled)
-    refs = {name: commit for commit, name in (line.split("\t") for line in listed.splitlines())}
-    commit = refs.get(peeled, refs[ref])
-    if upstream["commit"] != commit:
-        raise RuntimeError(f"reviewed commit differs from upstream tag {ref}")
+    if upstream["ref_kind"] == "branch":
+        from snapshot import check
+        check(env["GITHUB_REPOSITORY"], env["GITHUB_REF_NAME"], data, ROOT)
+        commit = upstream["commit"]
+        subprocess.run(["git", "fetch", "--no-tags", repo, "refs/heads/master"],
+                       cwd=ROOT, env=env, check=True)
+        subprocess.run(["git", "merge-base", "--is-ancestor", commit, "FETCH_HEAD"],
+                       cwd=ROOT, env=env, check=True)
+    else:
+        if upstream["repo"] != repo or upstream["ref_kind"] != "tag":
+            raise RuntimeError("attribution must name an official Artemis upstream tag")
+        ref = f"refs/tags/{upstream['ref_name']}"
+        command_output(env, "git", "check-ref-format", ref)
+        peeled = f"{ref}^{{}}"
+        listed = command_output(env, "git", "ls-remote", "--exit-code", repo, ref, peeled)
+        refs = {name: commit for commit, name in (line.split("\t") for line in listed.splitlines())}
+        commit = refs.get(peeled, refs[ref])
+        if upstream["commit"] != commit:
+            raise RuntimeError(f"reviewed commit differs from upstream tag {ref}")
     if command_output(env, "git", "rev-parse", "--is-shallow-repository") == "true":
         subprocess.run(["git", "fetch", "--no-tags", "--unshallow", "origin"],
                        cwd=ROOT, env=env, check=True)

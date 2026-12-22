@@ -105,4 +105,4 @@ Linux 通过 `$ORIGIN` 加载同目录 FFmpeg，并用 Cargo 原生报告定位�
 
 严格最小钩子仍待上游修复合并。许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-Fork release snapshot-eead53799b3a-shinki-16 is based on untagged upstream master eead53799b3add392d8acd7a6f15a26e59147330. Upstream v0.4.0-fix.1 is a historical baseline only.
+Fork release snapshot-eead53799b3a-shinki-17 is based on untagged upstream master eead53799b3add392d8acd7a6f15a26e59147330. Upstream v0.4.0-fix.1 is a historical baseline only.
