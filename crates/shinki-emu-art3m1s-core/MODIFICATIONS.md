@@ -104,3 +104,5 @@ Linux 通过 `$ORIGIN` 加载同目录 FFmpeg，并用 Cargo 原生报告定位�
 已观察到真实窗口可以启动会话，并曾取得实际前台焦点；日志出现字体加载、Ogg 解码和私有自动存档。随后仅得到 `SHINKI_EMU_SESSION_FAILED` 与 `SHINKI_EMU_ARTEMIS_CLOSED`，没有具体底层错误，故保留为未归因失败，不认定可玩流程通过，也不归入旧 PF8/AVIO/onLoad 问题。停止自动化后不继续复现，不主动关闭用户窗口；仍由窗口引用的私有游戏和 runtime 保留，错误日志留在 ignored 工作区。
 
 严格最小钩子仍待上游修复合并。许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+Fork release snapshot-eead53799b3a-shinki-16 is based on untagged upstream master eead53799b3add392d8acd7a6f15a26e59147330. Upstream v0.4.0-fix.1 is a historical baseline only.
