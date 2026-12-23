@@ -17,7 +17,7 @@ pub(crate) unsafe fn decode(event: &InputEvent) -> NativeResult<Input> {
             "unsupported or invalid native input",
         )
     };
-    if event.pressed > 1 || event.repeat > 1 {
+    if !event.key_flags_valid() {
         return Err(invalid());
     }
     Ok(match event.kind {
@@ -48,10 +48,7 @@ pub(crate) unsafe fn decode(event: &InputEvent) -> NativeResult<Input> {
             Input::Wheel(event.y)
         }
         INPUT_WINDOW => {
-            if event.window.focused > 1
-                || event.window.suspended > 1
-                || !event.window.scale_factor.is_finite()
-                || event.window.scale_factor <= 0.0
+            if !event.window.scaled_window_valid()
             {
                 return Err(invalid());
             }

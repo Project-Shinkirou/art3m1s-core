@@ -238,10 +238,7 @@ unsafe extern "C" fn open(
         if !request.header.accepts::<OpenRequest>()
             || !request.host.header.accepts::<HostServices>()
             || request.session_epoch == 0
-            || request.window.focused > 1
-            || request.window.suspended > 1
-            || !request.window.scale_factor.is_finite()
-            || request.window.scale_factor <= 0.0
+            || !request.window.scaled_window_valid()
             || request.host.cancellation.is_cancelled.is_none()
             || (request.host.window.request.is_some() && request.host.window.invalidate.is_none())
         {
@@ -348,11 +345,6 @@ unsafe extern "C" fn state(session: Session, out: *mut SessionState, error: *mut
         Ok(())
     })
 }
-unsafe extern "C" fn release(owner: *mut c_void) {
-    if !owner.is_null() {
-        drop(unsafe { Arc::from_raw(owner.cast::<Vec<u8>>()) });
-    }
-}
 unsafe extern "C" fn frame(
     session: Session,
     after: FrameIdentity,
@@ -390,9 +382,7 @@ unsafe extern "C" fn frame(
                 value.state = FRAME_UNCHANGED;
             } else {
                 value.state = FRAME_READY;
-                value.cpu.pixels = Bytes::new(pixels.as_slice());
-                value.cpu.owner = Arc::into_raw(Arc::clone(pixels)).cast_mut().cast();
-                value.cpu.release = Some(release);
+                value.cpu = shinki_emu_abi::CpuLease::share(pixels, Vec::as_slice);
             }
         }
         unsafe {
@@ -519,11 +509,10 @@ fn query_negotiates_v4_frame_and_discovery_tables() {
         );
         let mut newer = CpuFrameV1::HEADER;
         newer.version += 1;
-        assert!(
-            api.table::<CpuFrameV1>(CPU_FRAME_EXTENSION, newer)
-                .unwrap()
-                .is_none()
-        );
+        assert!(matches!(
+            api.table::<CpuFrameV1>(CPU_FRAME_EXTENSION, newer),
+            Err(shinki_emu_abi::INCOMPATIBLE)
+        ));
         assert_eq!(query(3, &mut raw), UNSUPPORTED);
         assert!(raw.is_null());
     }
