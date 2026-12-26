@@ -261,7 +261,8 @@ def main():
     env = os.environ.copy()
     expected_host = LINUX if target in ANDROID else target
     host = command_output(env, "rustc", "--print", "host-tuple")
-    if host != expected_host:
+    cross_mac = host in MACOS and target in MACOS and host != target
+    if host != expected_host and not cross_mac:
         parser.error(f"{target} requires a {expected_host} runner, found {host}")
     check_reviewed_attribution(env)
 
@@ -280,7 +281,7 @@ def main():
     if target != WINDOWS:
         scratch /= target
         nm = unix_environment(env, target, scratch)
-    if target in ANDROID:
+    if target in ANDROID or cross_mac:
         subprocess.run(["rustup", "target", "add", target], cwd=ROOT, env=env, check=True)
     env.setdefault("CARGO_TARGET_DIR", str(scratch / "target"))
     env.setdefault("SHINKI_EMU_WORK_ROOT", str(scratch / "native"))
@@ -299,7 +300,7 @@ def main():
 
     if target != WINDOWS:
         check_export(partial, target, nm, env)
-    if target in ANDROID:
+    if target in ANDROID or cross_mac or env.get("SHINKI_VERIFY_DYNAMIC_LOAD") == "false":
         subprocess.run(
             ["cargo", "test", *flags, "--lib", "--test", "lifecycle", "--no-run"],
             cwd=ROOT, env=env, check=True,
