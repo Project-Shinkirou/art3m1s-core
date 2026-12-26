@@ -93,4 +93,4 @@ jobs:
       producer: shinki-emu-art3m1s-core
       plugin-id: art3m1s-core
       attribution: ${{ inputs.attribution }}
-      upload: false
+      upload: ${{ github.ref == 'refs/heads/shinki' && inputs.attribution == '.shinki/release-attribution.json' && inputs.stage-target == 'x86_64-pc-windows-msvc' }}

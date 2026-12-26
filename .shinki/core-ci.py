@@ -56,7 +56,10 @@ def check_reviewed_attribution(env):
     repo = "https://github.com/Alphaly2K/art3m1s-core"
     if upstream["ref_kind"] == "branch":
         from snapshot import check
-        check(env["GITHUB_REPOSITORY"], env["GITHUB_REF_NAME"], data, ROOT)
+        ref = env["GITHUB_REF_NAME"]
+        if env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and env.get("GITHUB_REF") == "refs/heads/shinki":
+            ref = json.loads(command_output(env, "git", "show", "HEAD:.shinki/native-release.json"))["tag"]
+        check(env["GITHUB_REPOSITORY"], ref, data, ROOT)
         commit = upstream["commit"]
         subprocess.run(["git", "fetch", "--no-tags", repo, "refs/heads/master"],
                        cwd=ROOT, env=env, check=True)

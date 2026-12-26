@@ -11,7 +11,7 @@ The adapter follows [upstream eead5379](https://github.com/Alphaly2K/art3m1s-cor
 - `shinki-latest` 保留原生修复与嵌入适配历史。适配 crate 使用 Rust 1.99、edition 2024；不修改上游 crate 的 edition。
 - 保留 NativeVulkan/NativeMetal、文字、FFmpeg 和许可证。所有平台沿用 vendored Luau 及 Artemis 旧 Lua API 兼容层，沿用产品锁定的 `mlua` 0.12.2、`mlua-sys` `ff96ed786295cae96f43ef1372bd22be0fbf7866` 与 Luau 744。
 
-macOS 保持 NativeMetal，Windows、Linux 和 Android 保持 NativeVulkanHardware。独立 CI 覆盖这四个平台，不构建 iOS 或 OHOS。
+macOS 保持 NativeMetal，Windows、Linux 和 Android 保持 NativeVulkanHardware。iOS 使用 Metal，OpenHarmony 使用 Vulkan。两个移动目标通过宿主音频服务输出 Kira 混音后的 48 kHz 立体声 PCM，并生成独立的签名宿主装配输入。
 
 Android 动态核心通过 `CoreApi.extension("shinki.emu.android_context", 1)` 在会话启动前绑定当前库的 `ndk_context`，供 CPAL 使用。宿主传入进程生命周期内有效的 `JavaVM*` 与 Application JNI 全局引用，同组参数可重复调用。静态注册与上游独立宿主不变。
 
