@@ -1,6 +1,12 @@
 name: Publish ShinkiEMU standalone core
 
 on:
+  workflow_dispatch:
+    inputs:
+      recover-run:
+        required: true
+        type: string
+        description: Failed tag run with verified standalone artifacts
   push:
     tags: ['*-shinki-*']
 
@@ -11,14 +17,20 @@ jobs:
   preflight:
     if: >-
       github.repository == 'Project-Shinkirou/art3m1s-core' &&
-      github.event_name == 'push' && github.event.created && !github.event.deleted &&
-      github.ref_type == 'tag'
+      ((github.event_name == 'push' && github.event.created && !github.event.deleted &&
+        github.ref_type == 'tag') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/shinki' && inputs.recover-run))
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     env:
       CORE_ATTRIBUTION: .shinki/release-attribution.json
     outputs:
       attribution: ${{ steps.release.outputs.attribution }}
       targets: ${{ steps.release.outputs.targets }}
+      rebuild: ${{ steps.release.outputs.rebuild }}
+      commit: ${{ steps.release.outputs.commit }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -26,9 +38,27 @@ jobs:
           persist-credentials: false
       - name: Require a release commit on shinki and tracked attribution
         id: release
+        env:
+          RECOVER: ${{ inputs.recover-run }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$RECOVER" =~ ^[0-9]+$ ]]
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RECOVER")
+            jq -e --arg owner "$GITHUB_REPOSITORY" '
+              .head_repository.full_name == $owner and .event == "push" and
+              .status == "completed" and .conclusion == "failure" and
+              .path == ".github/workflows/core-publish.yml"
+            ' <<< "$run" >/dev/null
+            tag=$(jq -r .head_branch <<< "$run")
+            sha=$(jq -r .head_sha <<< "$run")
+            [[ "$tag" =~ ^snapshot-[0-9a-f]{12}-shinki-[0-9]+$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
+            [[ "$(git rev-parse "refs/tags/$tag")" == "$sha" ]]
+            git checkout --detach "$sha"
+          fi
           if ! git merge-base --is-ancestor HEAD refs/remotes/origin/shinki; then
             echo '::error::The tagged commit must be on the canonical shinki branch'
             exit 1
@@ -38,8 +68,18 @@ jobs:
             echo '::error::The tagged commit must track a release-owner-reviewed .shinki/release-attribution.json'
             exit 1
           fi
-          python3 -B .shinki/snapshot.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$CORE_ATTRIBUTION"
-          CORE_TARGETS=$(jq -ce --arg tag "$GITHUB_REF_NAME" 'select(.tag == $tag and .plugin_id == "art3m1s-core") | .targets' .shinki/native-release.json)
+          python3 -B .shinki/snapshot.py "$GITHUB_REPOSITORY" "$tag" "$CORE_ATTRIBUTION"
+          CORE_TARGETS=$(jq -ce --arg tag "$tag" 'select(.tag == $tag and .plugin_id == "art3m1s-core") | .targets' .shinki/native-release.json)
+          rebuild="$CORE_TARGETS"
+          if [[ -n "$RECOVER" ]]; then
+            previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RECOVER/artifacts?per_page=100" --jq '
+              [.artifacts[] | select(.expired == false) | .name |
+               sub("^(standalone|signed-input)-art3m1s-core-";"")]')
+            rebuild=$(jq -ce --argjson previous "$previous" '
+              . - $previous | select(length > 0 and all(.[]; endswith("-apple-ios") or endswith("-linux-ohos")))
+            ' <<< "$CORE_TARGETS")
+          fi
+          printf 'commit=%s\nrebuild=%s\n' "$(git rev-parse HEAD)" "$rebuild" >> "$GITHUB_OUTPUT"
           printf 'attribution=%s\ntargets=%s\n' "$CORE_ATTRIBUTION" "$CORE_TARGETS" >> "$GITHUB_OUTPUT"
 
   stage:
@@ -48,11 +88,12 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.preflight.outputs.targets) }}
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@556cf2803f208d3401d52eed418ab91c7135a742
+        target: ${{ fromJSON(needs.preflight.outputs.rebuild) }}
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@66288dd7093d75e70b40e1a18ab2f7f820bfded9
     with:
-      corekit-rev: 556cf2803f208d3401d52eed418ab91c7135a742
+      corekit-rev: 66288dd7093d75e70b40e1a18ab2f7f820bfded9
       platform-setup: true
+      source-commit: ${{ needs.preflight.outputs.commit }}
       runner: ${{ (matrix.target == 'x86_64-pc-windows-msvc' || matrix.target == 'aarch64-unknown-linux-ohos') && 'windows-2025' || (matrix.target == 'aarch64-apple-darwin' || matrix.target == 'aarch64-apple-ios') && 'macos-15' || matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'ubuntu-24.04' }}
       target: ${{ matrix.target }}
       mode: ${{ (endsWith(matrix.target, '-apple-ios') || endsWith(matrix.target, '-linux-ohos')) && 'signed-input' || 'standalone' }}
@@ -68,10 +109,11 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@556cf2803f208d3401d52eed418ab91c7135a742
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@66288dd7093d75e70b40e1a18ab2f7f820bfded9
     with:
-      corekit-rev: 556cf2803f208d3401d52eed418ab91c7135a742
+      corekit-rev: 66288dd7093d75e70b40e1a18ab2f7f820bfded9
       plugin-id: art3m1s-core
       targets: ${{ needs.preflight.outputs.targets }}
       attribution: ${{ needs.preflight.outputs.attribution }}
       artifact-pattern: '*-art3m1s-core-*'
+      recover-run: ${{ inputs.recover-run || '' }}
