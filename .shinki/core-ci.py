@@ -254,6 +254,14 @@ def check_export(messages, target, nm, env):
         raise RuntimeError(f"{images[0]} does not export {symbol}")
 
 
+def build_hosts(target):
+    if target == IOS or target in MACOS:
+        return MACOS
+    if target == OHOS:
+        return (WINDOWS,)
+    return (LINUX,) if target in ANDROID else (target,)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, choices=TARGETS)
@@ -264,15 +272,10 @@ def main():
     env = os.environ.copy()
     if (args.mode == "signed-input") != (target in SIGNED):
         parser.error("wrong delivery mode for target")
-    expected_host = LINUX if target in ANDROID else target
-    if target == OHOS:
-        expected_host = WINDOWS
-    if target == IOS:
-        expected_host = host if host in MACOS else "macOS"
     host = command_output(env, "rustc", "--print", "host-tuple")
-    cross_mac = host in MACOS and target in MACOS and host != target
-    if host != expected_host and not cross_mac:
-        parser.error(f"{target} requires a {expected_host} runner, found {host}")
+    if host not in build_hosts(target):
+        parser.error(f"{target} requires one of {build_hosts(target)}, found {host}")
+    cross_mac = target in MACOS and host != target
     check_reviewed_attribution(env)
 
     out = args.out.resolve()
