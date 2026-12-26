@@ -16,7 +16,6 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CORE_ATTRIBUTION: .shinki/release-attribution.json
-      CORE_TARGETS: '["x86_64-pc-windows-msvc","x86_64-unknown-linux-gnu","aarch64-apple-darwin","x86_64-apple-darwin","aarch64-linux-android","x86_64-linux-android"]'
     outputs:
       attribution: ${{ steps.release.outputs.attribution }}
       targets: ${{ steps.release.outputs.targets }}
@@ -40,6 +39,7 @@ jobs:
             exit 1
           fi
           python3 -B .shinki/snapshot.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$CORE_ATTRIBUTION"
+          CORE_TARGETS=$(jq -ce --arg tag "$GITHUB_REF_NAME" 'select(.tag == $tag and .plugin_id == "art3m1s-core") | .targets' .shinki/native-release.json)
           printf 'attribution=%s\ntargets=%s\n' "$CORE_ATTRIBUTION" "$CORE_TARGETS" >> "$GITHUB_OUTPUT"
 
   stage:
@@ -49,13 +49,15 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.preflight.outputs.targets) }}
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@58c45a6cea4fc0e937c036cde498be9bc2026dd7
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-ci.yml@556cf2803f208d3401d52eed418ab91c7135a742
     with:
-      corekit-rev: 58c45a6cea4fc0e937c036cde498be9bc2026dd7
+      corekit-rev: 556cf2803f208d3401d52eed418ab91c7135a742
       platform-setup: true
-      runner: ${{ matrix.target == 'x86_64-pc-windows-msvc' && 'windows-2025' || matrix.target == 'aarch64-apple-darwin' && 'macos-15' || matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'ubuntu-24.04' }}
+      runner: ${{ (matrix.target == 'x86_64-pc-windows-msvc' || matrix.target == 'aarch64-unknown-linux-ohos') && 'windows-2025' || (matrix.target == 'aarch64-apple-darwin' || matrix.target == 'aarch64-apple-ios') && 'macos-15' || matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'ubuntu-24.04' }}
       target: ${{ matrix.target }}
-      mode: standalone
+      mode: ${{ (endsWith(matrix.target, '-apple-ios') || endsWith(matrix.target, '-linux-ohos')) && 'signed-input' || 'standalone' }}
+      archive-signed-input: ${{ endsWith(matrix.target, '-apple-ios') || endsWith(matrix.target, '-linux-ohos') }}
+      timeout-minutes: 300
       plugin-id: art3m1s-core
       producer: shinki-emu-art3m1s-core
       attribution: ${{ needs.preflight.outputs.attribution }}
@@ -66,10 +68,10 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@58c45a6cea4fc0e937c036cde498be9bc2026dd7
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@556cf2803f208d3401d52eed418ab91c7135a742
     with:
-      corekit-rev: 58c45a6cea4fc0e937c036cde498be9bc2026dd7
+      corekit-rev: 556cf2803f208d3401d52eed418ab91c7135a742
       plugin-id: art3m1s-core
       targets: ${{ needs.preflight.outputs.targets }}
       attribution: ${{ needs.preflight.outputs.attribution }}
-      artifact-pattern: standalone-art3m1s-core-*
+      artifact-pattern: '*-art3m1s-core-*'

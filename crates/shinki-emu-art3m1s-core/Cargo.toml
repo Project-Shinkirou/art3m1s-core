@@ -21,10 +21,13 @@ art3m1s-core = { path = "../..", default-features = false, features = ["artemis-
 encoding_rs = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "35f7db403eb294afccc65f199e60c99a5656f984", default-features = false, features = ["audio"] }
-kira = { version = "=0.12.5", default-features = false, features = ["cpal"] }
+shinki-emu-sdk = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "35f7db403eb294afccc65f199e60c99a5656f984", default-features = false, features = ["audio", "runtime"] }
+kira = { version = "=0.12.5", default-features = false }
 tracing = "0.1"
 parking_lot = "0.12"
+
+[target.'cfg(not(any(target_os = "ios", target_env = "ohos")))'.dependencies]
+kira = { version = "=0.12.5", default-features = false, features = ["cpal"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))'.dependencies]
 art3m1s-core = { path = "../..", default-features = false, features = ["vulkan-backend"] }

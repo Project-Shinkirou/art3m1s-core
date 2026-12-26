@@ -6,6 +6,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("missing CARGO_MANIFEST_DIR")?)
         .join("../..")
         .canonicalize()?;
+    if env::var("TARGET")? == "aarch64-apple-ios" {
+        println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/art3m1s-core.framework/art3m1s-core");
+    }
     let mut manifest = CoreBuildManifest::new("art3m1s-core", "rust-cdylib")?;
     for path in [
         "LICENSE",

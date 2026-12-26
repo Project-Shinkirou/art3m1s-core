@@ -76,6 +76,7 @@ impl SessionOwner {
         path: PathBuf,
         archive: PathBuf,
         configuration: provider::Configuration,
+        output: Option<shinki_emu_sdk::host_audio::HostAudioSink>,
         render_extent: Extent,
         epoch: u64,
         window: WindowState,
@@ -111,6 +112,7 @@ impl SessionOwner {
                         path,
                         archive,
                         configuration,
+                        output,
                         render_extent,
                         stop.clone(),
                         platform,
@@ -288,6 +290,7 @@ impl Runtime {
         path: PathBuf,
         archive: PathBuf,
         configuration: provider::Configuration,
+        output: Option<shinki_emu_sdk::host_audio::HostAudioSink>,
         render_extent: Extent,
         stop: Arc<AtomicBool>,
         platform: Platform,
@@ -319,7 +322,7 @@ impl Runtime {
             events,
             window: media::WindowRequests::default(),
         };
-        native.audio = Some(AudioBridge::start(stop, configuration.null_audio)?);
+        native.audio = Some(AudioBridge::start(stop, configuration.null_audio, output)?);
         platform.check(epoch)?;
         native
             .rt

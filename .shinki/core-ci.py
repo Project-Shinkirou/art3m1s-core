@@ -14,7 +14,10 @@ WINDOWS = "x86_64-pc-windows-msvc"
 LINUX = "x86_64-unknown-linux-gnu"
 MACOS = ("aarch64-apple-darwin", "x86_64-apple-darwin")
 ANDROID = {"aarch64-linux-android": "arm64-v8a", "x86_64-linux-android": "x86_64"}
-TARGETS = (WINDOWS, LINUX, *MACOS, *ANDROID)
+IOS = "aarch64-apple-ios"
+OHOS = "aarch64-unknown-linux-ohos"
+SIGNED = (IOS, OHOS)
+TARGETS = (WINDOWS, LINUX, *MACOS, *ANDROID, *SIGNED)
 NDK_REVISION = "30.0.16248370"
 ANDROID_API = 28
 PACKAGE = "shinki-emu-art3m1s-core"
@@ -234,7 +237,7 @@ def ffmpeg_runtime_dir(messages):
 
 
 def check_export(messages, target, nm, env):
-    suffix = ".dylib" if target in MACOS else ".so"
+    suffix = ".dylib" if target in (*MACOS, IOS) else ".so"
     images = [
         path
         for message in cargo_messages(messages)
@@ -246,7 +249,7 @@ def check_export(messages, target, nm, env):
     ]
     if len(images) != 1:
         raise RuntimeError("expected one adapter cdylib in the Cargo build receipt")
-    symbol = "_shinki_emu_query" if target in MACOS else "shinki_emu_query"
+    symbol = "_shinki_emu_query" if target in (*MACOS, IOS) else "shinki_emu_query"
     if not any(line.split()[-1:] == [symbol] for line in command_output(env, *nm, images[0]).splitlines()):
         raise RuntimeError(f"{images[0]} does not export {symbol}")
 
@@ -254,12 +257,18 @@ def check_export(messages, target, nm, env):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, choices=TARGETS)
-    parser.add_argument("--mode", required=True, choices=["standalone"])
+    parser.add_argument("--mode", required=True, choices=["standalone", "signed-input"])
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     target = args.target
     env = os.environ.copy()
+    if (args.mode == "signed-input") != (target in SIGNED):
+        parser.error("wrong delivery mode for target")
     expected_host = LINUX if target in ANDROID else target
+    if target == OHOS:
+        expected_host = WINDOWS
+    if target == IOS:
+        expected_host = host if host in MACOS else "macOS"
     host = command_output(env, "rustc", "--print", "host-tuple")
     cross_mac = host in MACOS and target in MACOS and host != target
     if host != expected_host and not cross_mac:
@@ -272,13 +281,27 @@ def main():
     partial = out / "cargo.jsonl.partial"
     messages.unlink(missing_ok=True)
     partial.unlink(missing_ok=True)
-    if target == WINDOWS:
+    if target in (WINDOWS, OHOS):
         env = windows_environment()
     scratch = (Path(env.get("RUNNER_TEMP", str(out.parent))) / "artemis").resolve()
-    if target == WINDOWS and env.get("RUNNER_ENVIRONMENT") == "github-hosted":
+    if target in (WINDOWS, OHOS) and env.get("RUNNER_ENVIRONMENT") == "github-hosted":
         # SPIRV-Tools produces deeply nested MSVC object paths.
         scratch = Path(scratch.anchor) / "art"
-    if target != WINDOWS:
+    if target == IOS:
+        require_tools(env, "xcrun", "cmake", "ninja")
+        env.setdefault("IPHONEOS_DEPLOYMENT_TARGET", "16.0")
+        nm = ("xcrun", "nm", "-gUj")
+    elif target == OHOS:
+        kit = Path(env.get("SHINKI_COREKIT_ROOT", ROOT.parent / "corekit"))
+        sys.path.insert(0, str(kit / "tools/core-ci"))
+        from setup_native import cross_env
+        sdk = Path(env["OHOS_SDK_NATIVE"])
+        scratch.mkdir(parents=True, exist_ok=True)
+        env.update(cross_env(target, sdk, scratch, "libshinki_emu_art3m1s_core.so"))
+        env["CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_ohos"] = str(sdk / "build/cmake/ohos.toolchain.cmake")
+        env["PATH"] = os.pathsep.join([str(sdk / "llvm/bin"), str(sdk / "build-tools/cmake/bin"), env["PATH"]])
+        nm = (str(sdk / "llvm/bin/llvm-nm.exe"), "-D", "--defined-only")
+    elif target != WINDOWS:
         scratch /= target
         nm = unix_environment(env, target, scratch)
     if target in ANDROID or cross_mac:
@@ -300,7 +323,9 @@ def main():
 
     if target != WINDOWS:
         check_export(partial, target, nm, env)
-    if target in ANDROID or cross_mac or env.get("SHINKI_VERIFY_DYNAMIC_LOAD") == "false":
+    if target in SIGNED:
+        print(f"Verified {target} export. Signed-host execution requires device assembly.")
+    elif target in ANDROID or cross_mac or env.get("SHINKI_VERIFY_DYNAMIC_LOAD") == "false":
         subprocess.run(
             ["cargo", "test", *flags, "--lib", "--test", "lifecycle", "--no-run"],
             cwd=ROOT, env=env, check=True,

@@ -14,7 +14,8 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-const CAPABILITIES: shinki_emu_abi::BehaviorQuery = shinki_emu_abi::behaviors!(CAP_CPU_SURFACE => 1, CAP_RENDER_EXTENT => 1);
+const CAPABILITIES: shinki_emu_abi::BehaviorQuery =
+    shinki_emu_abi::behaviors!(CAP_CPU_SURFACE => 1, CAP_RENDER_EXTENT => 1);
 const RENDER_EXTENT: RenderExtentSupport = RenderExtentSupport {
     min: Extent {
         width: 1,
@@ -266,6 +267,14 @@ unsafe extern "C" fn open(
             Path::new(path).to_owned(),
             archive,
             configuration,
+            unsafe { shinki_emu_sdk::host_audio::HostAudioSink::from_request(request) }.map_err(
+                |_| {
+                    error::invalid(
+                        "SHINKI_EMU_ARTEMIS_AUDIO_HOST",
+                        "invalid host audio service",
+                    )
+                },
+            )?,
             request.render_extent,
             request.session_epoch,
             request.window,
@@ -432,6 +441,10 @@ unsafe extern "C" fn resolve_v1(id: Bytes, version: u32, out: *mut *const c_void
         Ok(key) => key,
         Err(status) => return status,
     };
+    if version == AUDIO_OUTPUT_VERSION && key == AUDIO_OUTPUT_EXTENSION {
+        unsafe { out.write(ptr::from_ref(&AUDIO_OUTPUT_MARKER).cast()) };
+        return OK;
+    }
     if let Some(table) = SERVICES.resolve(key, version) {
         unsafe { out.write(table) };
         return shinki_emu_abi::OK;

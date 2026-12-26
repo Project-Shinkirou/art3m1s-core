@@ -1,0 +1,14 @@
+{
+  "plugin_id": "art3m1s-core",
+  "tag": "snapshot-eead53799b3a-shinki-18",
+  "targets": [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+    "aarch64-unknown-linux-ohos",
+    "aarch64-apple-ios"
+  ]
+}

@@ -2,7 +2,7 @@ use super::*;
 use kira::{
     AudioManager, AudioManagerSettings, Decibels, Frame, Panning, Tween,
     backend::{
-        Backend, DefaultBackend,
+        Backend, Renderer,
         mock::{MockBackend, MockBackendSettings},
     },
     sound::{
@@ -94,11 +94,25 @@ fn decode(
         )),
     }
 }
+// Kira calls the same renderer for device and host-owned output.
+struct Hosted(Option<Renderer>);
+impl Backend for Hosted {
+    type Settings = ();
+    type Error = ();
+    fn setup(_: (), _: usize) -> Result<(Self, u32), ()> {
+        Ok((Self(None), 48000))
+    }
+    fn start(&mut self, renderer: Renderer) -> Result<(), ()> {
+        self.0 = Some(renderer);
+        Ok(())
+    }
+}
 pub(super) fn run(
     rx: &Receiver<MixerCommand>,
     state: &WorkerState,
     ready: SyncSender<bool>,
     null_audio: bool,
+    output: Option<Arc<HostAudioSink>>,
 ) -> NativeResult<()> {
     if null_audio {
         let mut manager = AudioManager::<MockBackend>::new(AudioManagerSettings {
@@ -123,18 +137,55 @@ pub(super) fn run(
                 backend.process();
                 last += block;
             }
+            Ok(())
         });
     }
-    let mut manager = AudioManager::<DefaultBackend>::new(AudioManagerSettings::default())
-        .map_err(|e| error::invalid("SHINKI_EMU_ARTEMIS_AUDIO_DEVICE", e.to_string()))?;
-    run_manager(&mut manager, rx, state, ready, |_| {})
+    if let Some(sink) = output {
+        let mut manager = AudioManager::<Hosted>::new(AudioManagerSettings {
+            internal_buffer_size: 480,
+            ..Default::default()
+        })
+        .map_err(|_| fail())?;
+        let mut pcm = vec![0.0; 960];
+        return run_manager(&mut manager, rx, state, ready, |backend| {
+            let progress = sink.progress().map_err(|_| fail())?;
+            let queued = progress
+                .accepted_frames
+                .saturating_sub(progress.played_frames);
+            for _ in 0..(1920_u64.saturating_sub(queued) / 480) {
+                let renderer = backend.0.as_mut().ok_or_else(fail)?;
+                renderer.on_start_processing();
+                renderer.process(&mut pcm, 2);
+                match sink.write(std::mem::take(&mut pcm)).map_err(|_| fail())? {
+                    Some(buffer) => pcm = buffer,
+                    None => {
+                        state.cancelled.store(true, Ordering::Release);
+                        break;
+                    }
+                }
+            }
+            Ok(())
+        });
+    }
+    #[cfg(any(target_os = "ios", target_env = "ohos"))]
+    return Err(error::invalid(
+        "SHINKI_EMU_ARTEMIS_AUDIO_HOST",
+        "host audio output required",
+    ));
+    #[cfg(not(any(target_os = "ios", target_env = "ohos")))]
+    {
+        let mut manager =
+            AudioManager::<kira::backend::DefaultBackend>::new(AudioManagerSettings::default())
+                .map_err(|e| error::invalid("SHINKI_EMU_ARTEMIS_AUDIO_DEVICE", e.to_string()))?;
+        run_manager(&mut manager, rx, state, ready, |_| Ok(()))
+    }
 }
 fn run_manager<B: Backend>(
     manager: &mut AudioManager<B>,
     rx: &Receiver<MixerCommand>,
     state: &WorkerState,
     ready: SyncSender<bool>,
-    mut advance: impl FnMut(&mut B),
+    mut advance: impl FnMut(&mut B) -> NativeResult<()>,
 ) -> NativeResult<()> {
     let mut add_bus = || {
         manager
@@ -153,7 +204,7 @@ fn run_manager<B: Backend>(
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
         };
-        advance(manager.backend_mut());
+        advance(manager.backend_mut())?;
         voices.retain(|voice| {
             if voice.handle.state() != PlaybackState::Stopped {
                 return true;

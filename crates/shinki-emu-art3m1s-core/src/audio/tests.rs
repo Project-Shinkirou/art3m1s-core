@@ -37,7 +37,7 @@ fn full_queue_keeps_audio_commands_in_order() {
 #[test]
 fn silent_placeholder_still_reports_completion() {
     let cancelled = Arc::new(AtomicBool::new(false));
-    let audio = AudioBridge::start(cancelled, true).unwrap();
+    let audio = AudioBridge::start(cancelled, true, None).unwrap();
     assert!(
         audio
             .send(MixerCommand::Play {

@@ -2669,6 +2669,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "shinki-emu-input"
+version = "0.1.0"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=35f7db403eb294afccc65f199e60c99a5656f984#35f7db403eb294afccc65f199e60c99a5656f984"
+dependencies = [
+ "shinki-emu-abi",
+]
+
+[[package]]
 name = "shinki-emu-sdk"
 version = "0.1.0"
 source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=35f7db403eb294afccc65f199e60c99a5656f984#35f7db403eb294afccc65f199e60c99a5656f984"
@@ -2676,6 +2684,9 @@ dependencies = [
  "cc",
  "kira",
  "roukaku-media-core",
+ "serde",
+ "shinki-emu-abi",
+ "shinki-emu-input",
  "symphonia",
  "thiserror 2.0.21",
  "tracing",

@@ -68,7 +68,9 @@ pub(crate) enum MixerCommand {
 pub(crate) struct SoundFinished {
     pub id: Option<String>,
 }
+use shinki_emu_sdk::{host_audio::HostAudioSink, runtime::AudioSink};
 pub(crate) struct AudioBridge {
+    output: Option<Arc<HostAudioSink>>,
     tx: SyncSender<MixerCommand>,
     finished_rx: Receiver<SoundFinished>,
     error: Arc<Mutex<Option<NativeError>>>,
@@ -76,7 +78,13 @@ pub(crate) struct AudioBridge {
     handle: Option<std::thread::JoinHandle<()>>,
 }
 impl AudioBridge {
-    pub(crate) fn start(cancelled: Arc<AtomicBool>, null_audio: bool) -> NativeResult<Self> {
+    pub(crate) fn start(
+        cancelled: Arc<AtomicBool>,
+        null_audio: bool,
+        sink: Option<HostAudioSink>,
+    ) -> NativeResult<Self> {
+        let output = sink.filter(|_| !null_audio).map(Arc::new);
+        let writer = output.clone();
         let (tx, rx) = std::sync::mpsc::sync_channel(128);
         let (finished_tx, finished_rx) = std::sync::mpsc::sync_channel(128);
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
@@ -90,7 +98,7 @@ impl AudioBridge {
             .name("artemis-native-audio".into())
             .spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    mixer::run(&rx, &state, ready_tx, null_audio)
+                    mixer::run(&rx, &state, ready_tx, null_audio, writer)
                 }));
                 let failure = match result {
                     Ok(Ok(())) => None,
@@ -106,6 +114,7 @@ impl AudioBridge {
             })
             .map_err(|e| error::invalid("SHINKI_EMU_ARTEMIS_AUDIO_WORKER", e.to_string()))?;
         let mut bridge = Self {
+            output,
             tx,
             finished_rx,
             error,
@@ -161,6 +170,9 @@ impl AudioBridge {
     }
     fn shutdown(&mut self) -> NativeResult<()> {
         self.cancelled.store(true, Ordering::Release);
+        if let Some(output) = self.output.take() {
+            let _ = output.cancel();
+        }
         let _ = self.tx.try_send(MixerCommand::Shutdown);
         let joined = self.handle.take().map(|handle| handle.join()).transpose();
         if joined.is_err() {
