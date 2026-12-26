@@ -6,6 +6,7 @@ fn full_queue_keeps_audio_commands_in_order() {
     assert!(tx.try_send(MixerCommand::StopAll { fade_ms: 1 }).is_ok());
     let (_, finished_rx) = std::sync::mpsc::sync_channel(1);
     let audio = AudioBridge {
+        output: None,
         tx,
         finished_rx,
         error: Arc::new(Mutex::new(None)),
@@ -70,6 +71,7 @@ fn disconnected_queue_is_only_cancellation_when_requested() {
     drop(rx);
     let (_, finished_rx) = std::sync::mpsc::sync_channel(1);
     let audio = AudioBridge {
+        output: None,
         tx,
         finished_rx,
         error: Arc::new(Mutex::new(None)),
